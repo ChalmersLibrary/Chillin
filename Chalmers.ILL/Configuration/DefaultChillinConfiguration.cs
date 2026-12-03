@@ -73,8 +73,6 @@ namespace Chalmers.ILL.Configuration
         public string ChalmersIllMailSubject => Get(nameof(ChalmersIllMailSubject));
         public string BugFixersMailingList => Get(nameof(BugFixersMailingList));
 
-        public string StorageConnectionString => Get(nameof(StorageConnectionString));
-
         public string FolioApiBaseAddress => Get(nameof(FolioApiBaseAddress));
         public string FolioXOkapiTenant => Get(nameof(FolioXOkapiTenant));
         public string FolioUsername => Get(nameof(FolioUsername));

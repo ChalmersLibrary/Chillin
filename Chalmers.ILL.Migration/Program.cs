@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using Chalmers.ILL.MediaItems;
 using Chalmers.ILL.OrderItems;
 using Chalmers.ILL.Repositories;
 using Chalmers.ILL.Templates;
@@ -15,13 +16,17 @@ namespace Chalmers.ILL.Migration
     //     --connection-string "<restored copy, NEVER the live database>" \
     //     --data-path /path/to/chillin-data \
     //     [--sample-size 25] \
-    //     [--elasticsearch-url http://old-es:9200 --elasticsearch-templates-index chillin-templates]
+    //     [--elasticsearch-url http://old-es:9200 --elasticsearch-templates-index chillin-templates] \
+    //     [--storage-connection-string "<the old storage account, read only>"]
     //
     // --connection-string must point at a locally restored copy of an exported dump (e.g. a
     // bacpac imported into a throwaway SQL Server instance) - this tool never talks to the live
     // database directly. --elasticsearch-url is the old Elasticsearch server, read only, for the
     // templates and Chillin texts that lived there (see ElasticsearchExport). The search index
     // under --data-path is always rebuilt from the written order files and counted.
+    // --storage-connection-string is the storage account the attachments lived in - they're
+    // copied to --data-path/media with their ids kept (see MediaExport). Only read from, so it
+    // may point at the live account; run it again right before the switch to pick up new ones.
     public static class Program
     {
         public static int Main(string[] args)
@@ -59,6 +64,11 @@ namespace Chalmers.ILL.Migration
                     result.Errors.Add("Inga mallar hittades i Elasticsearch-indexet " + options.ElasticSearchTemplatesIndex + ".");
             }
 
+            if (!string.IsNullOrEmpty(options.StorageConnectionString))
+            {
+                MediaExport.Run(new BlobMediaItemSource(options.StorageConnectionString), new FileMediaItemManager(options.DataPath), result);
+            }
+
             PrintReport(result);
             return result.Success ? 0 : 1;
         }
@@ -79,6 +89,10 @@ namespace Chalmers.ILL.Migration
                 Console.WriteLine($"Mallar från Elasticsearch:   {result.ExportedTemplateCount}");
             if (result.ExportedChillinText.HasValue)
                 Console.WriteLine($"Chillin-texter från ES:      {(result.ExportedChillinText.Value ? "ja" : "fanns inga")}");
+            if (result.SourceMediaItemCount.HasValue)
+                Console.WriteLine($"Bilagor i Blob Storage:      {result.SourceMediaItemCount}");
+            if (result.ExportedMediaItemCount.HasValue)
+                Console.WriteLine($"Bilagor flyttade till filer: {result.ExportedMediaItemCount}");
 
             if (result.Success)
             {
@@ -117,6 +131,9 @@ namespace Chalmers.ILL.Migration
                     case "--elasticsearch-templates-index":
                         options.ElasticSearchTemplatesIndex = args[++i];
                         break;
+                    case "--storage-connection-string":
+                        options.StorageConnectionString = args[++i];
+                        break;
                     default:
                         Console.Error.WriteLine("Okänt argument: " + args[i]);
                         return null;
@@ -133,7 +150,7 @@ namespace Chalmers.ILL.Migration
 
         private static void PrintUsage()
         {
-            Console.WriteLine("Användning: --connection-string <conn> --data-path <path> [--sample-size N] [--elasticsearch-url url --elasticsearch-templates-index namn]");
+            Console.WriteLine("Användning: --connection-string <conn> --data-path <path> [--sample-size N] [--elasticsearch-url url --elasticsearch-templates-index namn] [--storage-connection-string conn]");
             Console.WriteLine("VIKTIGT: --connection-string ska peka på en lokalt återställd kopia (t.ex. från en bacpac), aldrig direkt på den skarpa databasen.");
         }
     }

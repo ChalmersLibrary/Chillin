@@ -277,3 +277,50 @@ test.describe("orders, every status", () => {
     }
   });
 });
+
+test.describe("orders, free text with markup", () => {
+  // Free text (the reference, log messages - which include patrons' mails) is put into the page
+  // with jQuery's .html() in two places, to turn URLs into links. jQuery runs <script> tags it is
+  // given, so the text must be HTML-encoded first. The guard fails the test on any alert() that
+  // gets through, and the assertions check that the markup shows up as text and links still work.
+  const link = "http://example.invalid/a?b=1&c=2";
+  const markup = `<script>alert("xss-script")</script><img src="data:x" onerror="alert('xss-img')"> <b>fet</b>`;
+
+  test("ORD-015: markup in the reference and in a log entry is shown as text, not run", async ({ ownApp, guard }) => {
+    guard.allow(/Successfully sent new order/);
+    const { page } = await ownApp();
+    const reference = await createOrderThroughMail(page, "e2e-ord-015");
+
+    const list = new OrderListPage(page);
+    await list.goto();
+    const row = list.row(reference);
+    await row.open();
+    // The Referens button only appears once the order has a type.
+    await row.setType("Bok");
+
+    // The row is refreshed client-side after the save (loadOrderItemSummary), not re-rendered by
+    // the server - that path is the one this pins down.
+    await row.setReference(`${reference} ${markup} ${link}`);
+    await expect(row.reference).toContainText("<b>fet</b>");
+    await expect(row.reference.locator("a.reflink")).toHaveAttribute("href", link);
+
+    // And the server-rendered list after a reload.
+    await list.reload();
+    await expect(list.row(reference).reference).toContainText("<b>fet</b>");
+
+    // A log entry with a URL gets its links added by an inline script in the order panel.
+    const reopened = list.row(reference);
+    await reopened.open();
+    const saved = page.waitForResponse((r) => r.url().includes("/LogItemSurface/WriteLogItem"));
+    await reopened.details.getByTestId("order-open-log-entry").click();
+    await page.getByTestId("log-entry-message").fill(`logg-ord-015 ${markup} ${link}`);
+    await page.getByTestId("log-entry-save").click();
+    expect((await saved).ok()).toBeTruthy();
+
+    const again = await list.find(reference);
+    await again.open();
+    const message = page.locator(".editmode .log-message").filter({ hasText: "logg-ord-015" });
+    await expect(message).toContainText("<b>fet</b>");
+    await expect(message.locator("a.reflink")).toHaveAttribute("href", link);
+  });
+});
