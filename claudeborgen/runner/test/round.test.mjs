@@ -9,11 +9,11 @@ async function round({ api = fakeApi({ conversation: conversation() }), workspac
   return { api, workspace, claude, heartbeat };
 }
 
-test("a normal round: claim, Claude, build, push, reply, tests, test-green", async () => {
+test("a normal round: claim, Claude, build, push, reply, tests (test-green is for test, not the round)", async () => {
   const { api, workspace, claude, heartbeat } = await round();
 
   assert.deepEqual(api.names(), ["claim", "conversation", "reply", "tests"]);
-  assert.deepEqual(workspace.names(), ["prepare", "hasChanges", "build", "commitAndPush", "test", "markGreen"]);
+  assert.deepEqual(workspace.names(), ["prepare", "hasChanges", "build", "commitAndPush", "test"]);
   assert.equal(claude.calls.length, 1);
 
   const reply = api.call("reply").args[1];
@@ -320,27 +320,26 @@ function revertApi(pending) {
   };
 }
 
-test("revert: everything the work pushed is reverted, reported, and test-green moved past it", async () => {
+test("cancel: the work's branch is discarded and reported - no tests, test is untouched", async () => {
   const api = revertApi([{ conversationId: 12, title: "Exportknapp", commits: ["c1", "c2"] }]);
   const calls = [];
   const workspace = {
-    revertWork: async (work) => { calls.push(["revertWork", work.commits]); return "r1"; },
-    test: async () => ({ ok: true, summary: "Passed!" }),
-    markGreen: async (c) => calls.push(["markGreen", c]),
+    discardWork: async (work) => { calls.push(["discardWork", work.conversationId]); return "t1"; },
+    test: async () => { throw new Error("should not run"); },
   };
   await revertCancelledWork({ api, heartbeat: heartbeatRecorder(), workspace });
 
-  assert.deepEqual(calls, [["revertWork", ["c1", "c2"]], ["markGreen", "r1"]]);
-  assert.deepEqual(api.calls, [["reverted", 12, "r1"]]);
+  assert.deepEqual(calls, [["discardWork", 12]]);
+  assert.deepEqual(api.calls, [["reverted", 12, "t1"]]);
 });
 
-test("revert: a conflict or red build is reported for IT, nothing else happens", async () => {
+test("cancel: a failure is reported for IT, nothing else happens", async () => {
   const { RoundFailure } = await import("../lib/errors.mjs");
   const api = revertApi([{ conversationId: 12, title: "X", commits: ["c1"] }]);
-  const workspace = { revertWork: async () => { throw new RoundFailure("git revert gick inte rent igenom"); }, test: async () => { throw new Error("should not run"); } };
+  const workspace = { discardWork: async () => { throw new RoundFailure("Arbetskatalogen har oincheckade ändringar"); } };
   await revertCancelledWork({ api, heartbeat: heartbeatRecorder(), workspace });
 
   assert.equal(api.calls.length, 1);
   assert.equal(api.calls[0][0], "revertFailed");
-  assert.match(api.calls[0][2], /inte rent igenom/);
+  assert.match(api.calls[0][2], /oincheckade/);
 });

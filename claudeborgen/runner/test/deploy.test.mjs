@@ -17,30 +17,36 @@ function workspace(gitResult = () => ({ code: 0, stdout: "", output: "" })) {
   return { ws, calls, logs };
 }
 
-test("deploy: every push to the branch is pushed to Azure Local Git too, forced", async () => {
-  const { ws, calls } = workspace();
-  await ws.commitAndPush("#7: X");
+// A round on conversation 7's branch (a new one: origin has no such branch).
+async function prepared(ws) {
+  await ws.prepare(7);
+  return ws;
+}
+
+test("deploy: every push to the conversation's branch is pushed to Azure Local Git too, forced", async () => {
+  const { ws, calls } = workspace((args) => ({ code: args[0] === "rev-parse" ? 1 : 0, stdout: "", output: "" }));
+  await (await prepared(ws)).commitAndPush("#7: X");
 
   const pushes = calls.filter((c) => c.startsWith("push"));
-  assert.deepEqual(pushes, ["push origin HEAD:test", `push --force ${URL_WITH_CREDS} HEAD:master`]);
+  assert.deepEqual(pushes, ["push origin HEAD:refs/heads/claudeborgen/7", `push --force ${URL_WITH_CREDS} HEAD:master`]);
 });
 
 test("deploy: a failed Azure push is logged without the password, and doesn't fail the round", async () => {
   const { ws, logs } = workspace((args) => args.includes("--force")
     ? { code: 128, stdout: "", output: `fatal: unable to access '${URL_WITH_CREDS}': 401` }
-    : { code: 0, stdout: "", output: "" });
+    : { code: args[0] === "rev-parse" ? 1 : 0, stdout: "", output: "" });
 
-  assert.equal(await ws.commitAndPush("#7: X"), "abc");
+  assert.equal(await (await prepared(ws)).commitAndPush("#7: X"), "abc");
   assert.ok(logs.some((l) => l.includes("Kunde inte pusha till Azure")));
   assert.ok(!logs.join("\n").includes("hemligt"), "Password never logged.");
 });
 
 test("deploy: no Azure URL configured -> only GitHub", async () => {
   const calls = [];
-  const runImpl = async (cmd, args) => { calls.push(args.join(" ")); return { code: 0, stdout: "x", output: "" }; };
+  const runImpl = async (cmd, args) => { calls.push(args.join(" ")); return { code: args[1] === "--verify" ? 1 : 0, stdout: args[0] === "status" ? "" : "x", output: "" }; };
   const ws = createWorkspace({ cwd: "/p", branch: "test", buildCommand: "b", testCommand: "t", testGreenTag: "g", commandTimeoutMinutes: 1, runImpl });
-  await ws.commitAndPush("#7: X");
-  assert.deepEqual(calls.filter((c) => c.startsWith("push")), ["push origin HEAD:test"]);
+  await (await prepared(ws)).commitAndPush("#7: X");
+  assert.deepEqual(calls.filter((c) => c.startsWith("push")), ["push origin HEAD:refs/heads/claudeborgen/7"]);
 });
 
 test("redact: credentials in URLs are hidden", () => {

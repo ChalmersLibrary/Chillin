@@ -693,6 +693,38 @@ namespace Claudeborgen.Tests
         }
 
         [TestMethod]
+        public void FailedFinish_ReopensForTheOwnerAndIt_AndKlarAgainRetries()
+        {
+            var id = StartAndDeliver(commit: "c1");
+            _service.MarkDone(id, "agneta", "Exportknapp");
+            Assert.AreEqual(1, _service.PendingChangelog().Count);
+
+            _service.MarkFinishFailed(id, "Testerna blev röda när arbetet slogs ihop med test.");
+
+            var reopened = _service.Get(id);
+            Assert.IsTrue(reopened.IsOpen);
+            Assert.AreEqual(ConversationState.WaitingForOwner, reopened.State);
+            Assert.IsTrue(reopened.NeedsIt);
+            StringAssert.Contains(reopened.Messages.Last().Body, "Testerna blev röda");
+            Assert.AreEqual("Exportknapp", reopened.ChangelogText, "The changelog text is kept for the next try.");
+            Assert.AreEqual(0, _service.PendingChangelog().Count, "Not retried on its own.");
+
+            _service.AddMessage(id, "Rätta det", "agneta");
+            Assert.IsFalse(_service.Get(id).NeedsIt);
+            _service.Claim(id);
+            _service.Reply(id, "Rättat", new[] { "c2" }, null, "s", null, null);
+            _service.MarkDone(id, "agneta", "Exportknapp");
+            Assert.AreEqual(1, _service.PendingChangelog().Count);
+        }
+
+        [TestMethod]
+        public void FailedFinish_OnlyForDoneWorkNotYetBroughtIn()
+        {
+            var id = StartAndDeliver(commit: "c1");
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.MarkFinishFailed(id, "x"));
+        }
+
+        [TestMethod]
         public void CancellingWorkThatPushedNothing_RemovesItRightAway()
         {
             var id = _service.Start("Ett", "a", "agneta").Id;

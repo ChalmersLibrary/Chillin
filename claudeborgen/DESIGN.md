@@ -28,12 +28,13 @@ Avstämda med Lars. Ompröva inte utan ny avstämning.
 | Lagring | **Filbaserad**, som resten av Chillin: en JSON-fil per samtal under `DataPath/claudeborgen/conversations/`. Ingen databas (Chillin har ingen sedan fas 7). | 2026-10-19 |
 | Changelog | **En fil i repot** (Chillin: `Chalmers.ILL/changelog.json`) med både handskrivna poster och de som runnern committar när objektspecialisten säger **klar**. Posten följer koden genom alla miljöer, och visningen sorteras efter datum oavsett vem som skrev posten. Ett klart samtal som ännu inte finns i den driftsatta filen visas med "(på väg)". På snabbtestservern committas inget, och posten visas med "(fejk)". | 2026-10-19/21 |
 | Externa integrationer | **Inga.** Inga Teams-webhooks, ingen mail. Det som behöver uppmärksamhet visas i integrationen själv. | 2026-10-19 |
-| Tester | **Bygget före push, testerna efter.** Röda tester rättas av Claude i en ny commit inom samma samtal. | 2026-10-19 |
-| Grön markering | Runnern flyttar git-taggen `test-green` till den senaste commit som har gröna tester. IT mergar vidare därifrån. | 2026-10-19 |
+| Tester | **Bygget före push, testerna efter.** Röda tester rättas av Claude i en ny commit inom samma samtal. När arbetet är klart krävs grönt bygge och gröna tester innan det förs in i `test`. | 2026-10-19/12-03 |
+| Grön markering | Runnern flyttar git-taggen `test-green` till den senaste commit som har gröna tester. IT mergar vidare därifrån. Sedan arbeten förs in i `test` först efter gröna tester är `test` i praktiken alltid grön, och taggen är en extra säkerhet. | 2026-10-19/12-03 |
 | Inloggning | Appens egen inloggning och roller återanvänds. Ingen egen inloggning. | 2026-10-19 |
 | Claude körs | Claude Code i devcontainer på egen maskin, startat av **runnern** (Node, i `screen`). All trafik går **utåt** från devcontainern; appen kontaktar aldrig Claude. `devcontainer exec claude` finns kvar som reserv. | 2026-10-14/20 |
 | Runner | **Node**, alltid, oavsett appens plattform. Appdelen finns per plattform (NuGet för .NET, npm för Node). Kontraktet är `PROTOCOL.md`. Runnern ligger i projektrepot (`claudeborgen/runner/`) men monteras skrivskyddad. | 2026-10-20 |
-| Snabbslinga | Claude pushar direkt till snabbgrenen **`test`** → automatisk driftsättning till isolerad testserver med fejkade integrationer. IT tar det vidare till integrerad test och produktion (Lars mergar `test` vidare till andra repon). | 2026-10-14/16 |
+| Snabbslinga | Varven pushas till **samtalets egen gren** → automatisk driftsättning till isolerad testserver med fejkade integrationer. När objektspecialisten säger **klar** förs arbetet in i snabbgrenen **`test`** som *en* commit. IT tar det vidare till integrerad test och produktion (Lars mergar `test` vidare till andra repon). | 2026-10-14/16, 12-03 |
+| Grenar per samtal | Varje arbete har en egen gren, `claudeborgen/<id>` (`workBranchPrefix`). Experiment lämnar då inga spår i `test`: ett avbrutet arbete är bara en borttagen gren, och ett klart arbete blir en commit med changelog-posten. Grenarna ligger på GitHub medan arbetet pågår, så att snabbtestservern aldrig kör kod som bara finns lokalt. Se [Grenar per samtal](#grenar-per-samtal). | 2026-12-03 |
 | Taggningar | En Claude Code-session per tråd (samtal), så att Claude minns tidigare svar. | 2026-10-19 |
 | Status | Claudes status (ledig / jobbar på X + fas / offline) visas tydligt **i integrationen** (startsidan och samtalssidorna), inte på appens övriga sidor. | 2026-10-14/19 |
 
@@ -70,13 +71,16 @@ Ett varv:
 1. Objektägaren skriver i samtalet, t.ex. "Lägg till en exportknapp på listan".
 2. Runnern tar samtalet. Claude implementerar och återupptar samtalets session.
 3. **Bygget** körs. Om det är rött rättar Claude det innan något pushas.
-4. Runnern committar (`#<id>: <rubrik>`) och pushar till `test`. CI driftsätter till testservern.
+4. Runnern committar (`#<id>: <rubrik>`) och pushar till samtalets gren `claudeborgen/<id>`, som
+   driftsätts till testservern.
 5. Claude svarar i samtalet: vad som ändrats och en länk för att prova.
 6. **Testerna** körs medan driftsättningen pågår:
-   - **Gröna:** `test-green` flyttas till commiten.
+   - **Gröna:** inget mer behövs.
    - **Röda:** Claude rättar i en ny commit i samma samtal och berättar vad som hände. Om det inte går
      efter ett par försök markeras samtalet **behöver IT**.
-7. Objektägaren provar och skriver nästa önskemål, eller säger **klar**. Då hamnar uppgiften i changelogen.
+7. Objektägaren provar och skriver nästa önskemål, eller säger **klar**. Då förs arbetet in i `test`
+   som en commit tillsammans med changelog-posten, om bygget och testerna är gröna (se
+   [Grenar per samtal](#grenar-per-samtal)).
 
 En liten ändring tar uppskattningsvis 3–10 minuter från meddelande till synligt resultat. Det mesta
 av tiden är driftsättningen.
@@ -85,7 +89,7 @@ av tiden är driftsättningen.
 förblir röda, varv som kraschat och varv som fastnat för att Claude gick offline mitt i dem. Det syns
 tydligt för `ObjektSpecialistIT`, i anslutning till Claudes status.
 
-**Två testregler.** Varven i samtalen följer "bygget före push, testerna efter" på grenen `test`.
+**Två testregler.** Varven i samtalen följer "bygget före push, testerna efter" på samtalets gren.
 Det manuella migreringsarbetet följer fortfarande `CLAUDE.md`, som säger "commit bara på gröna
 tester". `CLAUDE.md` ska uppdateras så att den skiljer på de två innan första varvet körs.
 
@@ -100,7 +104,8 @@ Det finns bara en objektägare per projekt, så runnerns "ett samtal i taget" be
  │   ▼                                                 │        │  └─ /api/claude/... (PROTOCOL.md)        │
  │ claude -p --resume <session>  (bygger i /workspace) │        │                                          │
  │   │                                                 │        │                                          │
- │   ▼ commit + push (deploy-nyckel) ─► GitHub: test ──CI──────►│ Snabbtestservern (isolerad, fejkad data) │
+ │   ▼ commit + push ─► GitHub: claudeborgen/<id> ─Local Git─►│ Snabbtestservern (isolerad, fejkad data) │
+ │     "klar": en commit ─► GitHub: test                 │        │                                          │
  └─────────────────────────────────────────────────────┘        └──────────────────────────────────────────┘
 ```
 
@@ -204,7 +209,8 @@ Därför finns en lösare väg in: en **chattruta på startsidan**, "Bolla en id
 
 Snabbtestservern driftsätts via **Azure App Service "Local Git"**: appen har ett eget git-repo hos
 Azure, och en push dit bygger (App Service Build Service) och driftsätter. **Runnern pushar dit
-efter varje push till `test`** (`deployGitUrlFile` i `claudeborgen.json`).
+efter varje push**: efter ett varv det samtalets gren har, efter "klar" eller ett avbrutet arbete
+det `test` har (`deployGitUrlFile` i `claudeborgen.json`).
 
 Varför inte GitHub-webhooken eller GitHub Actions (avstämt med Lars 2026-10-22):
 - **Webhooken från GitHub fungerar inte:** GitHub skickar API-adressen
@@ -217,8 +223,11 @@ Varför inte GitHub-webhooken eller GitHub Actions (avstämt med Lars 2026-10-22
 
 Detaljer:
 - Pushen till Azure görs med `--force`. Azure-repot är ett mål för driftsättning, inte en källa, så
-  det får exakt det `test` har. Grenen där är `master` (`deployGitBranch`), som Azure driftsätter
-  som standard.
+  det får exakt den commit som just pushats, oavsett gren. Grenen där är `master`
+  (`deployGitBranch`), men det är bara namnet på målet: Azure bygger det som pushas dit.
+- Snabbtestservern visar alltså **det senast bearbetade samtalet**. Arbetar Claude i ett annat
+  samtal byts det som ligger ute. Med en objektägare och ett samtal i taget märks det sällan, men det
+  är därför länken i svaret gäller det samtalets senaste varv.
 - Om pushen till Azure misslyckas loggas det, men varvet misslyckas inte, eftersom ändringen redan
   finns på GitHub. Nästa push driftsätter allt.
 - Lösenordet skrivs aldrig ut. Adresser med uppgifter maskeras i loggarna.
@@ -268,26 +277,43 @@ mergekonflikter.
   har knappen **"Återuppta utvecklingen"**, och den väcker runnern direkt.
 - Pausen sparas i datakatalogen (`development-paused.json`) och klarar en omstart av appen.
 
+### Grenar per samtal
+
+Avstämt med Lars 2026-12-03: experiment ska inte lämna spår i `test`.
+
+- Första varvet i ett arbete skapar grenen `claudeborgen/<id>` från `test`. Varje varv committar och
+  pushar dit, och snabbtestservern driftsätts därifrån.
+- Före varje varv slås det som tillkommit på `test` ihop med grenen (`git merge`), så att arbetet
+  alltid provas mot det senaste. Krockar det kraschar varvet innan Claude startar, och IT slår ihop
+  för hand.
+- **Klar:** runnern slår ihop grenen till *en* commit på `test` (`git merge --squash`), lägger
+  changelog-posten i samma commit (`#<id>: <changelog-text>`), bygger och kör testerna. Bara om allt
+  är grönt pushas den. Sedan driftsätts `test`, `test-green` flyttas dit och grenen tas bort.
+- **Om det inte går**, vid en krock eller rött bygge eller röda tester, förs ingenting in och grenen
+  ligger kvar. Samtalet öppnas igen med "behöver IT" och ett meddelande om vad som hände. Ett nytt
+  meddelande ger Claude ett varv att rätta det i (varvet slår ihop `test` först), och sedan säger
+  objektspecialisten klar igen. Nätverksfel och liknande försöks i stället igen vid nästa varv i
+  runnerns loop.
+- Ett arbete som aldrig pushat något (bara frågor) får bara sin changelog-post.
+- Grenarna är synliga på GitHub medan arbetet pågår. Det är avsiktligt: arbetet finns inte bara i
+  devcontainern, och regeln att snabbtestservern aldrig kör kod som ingen annan kan se gäller fortfarande.
+
 ### Avbryta ett arbete
 
 Det finns en knapp: **"Avbryt och ta bort arbete"**. Allt arbetet har ändrat ska bort, eftersom
 det inte finns något läge där man vill behålla ändringarna från ett avbrutet arbete.
 
-- **Har arbetet pushat något** får det tillståndet "Tas bort…". Runnern reverterar alla dess commitar,
-  nyaste först, i *en* commit (`#12: Avbrutet – ändringarna borttagna (rubrik)`). Den bygger först,
-  pushar, kör testerna och flyttar `test-green` om de är gröna, så att `test-green` inte längre
-  pekar på något med det avbrutna arbetet i. Ingen Claude är inblandad. Därefter tas arbetet bort
-  som vanligt, med sessionerna.
-- **Om det inte går**, till exempel vid en konflikt med senare arbete som bygger på samma kod eller ett
-  rött bygge, pushas ingenting, arbetskatalogen lämnas ren och arbetet hamnar under "Behöver IT".
-  Ett nytt tryck på knappen försöker igen. Har någon redan tagit bort ändringarna för hand finns
-  inget kvar att revertera, och då räknas det som klart.
-- **Inget nytt varv startar innan reverten är klar.** Annars kunde ett nytt arbete byggas ovanpå
-  ändringar som strax tas bort, och reverten då krocka med det. Ett varv som redan pågår får köra
-  klart, och reverten görs direkt efteråt. En revert som misslyckats och väntar på IT håller inte
-  tillbaka något.
+- **Har arbetet pushat något** får det tillståndet "Tas bort…". Ingenting av arbetet har nått
+  `test`, så runnern tar bara bort samtalets gren och driftsätter `test` igen, så att
+  snabbtestservern inte längre visar det avbrutna arbetet. Ingen Claude, inget bygge och ingen
+  revert-commit är inblandade. Därefter tas arbetet bort som vanligt, med sessionerna.
+- **Om det inte går**, till exempel för att arbetskatalogen inte är ren, hamnar arbetet under "Behöver
+  IT". Ett nytt tryck på knappen försöker igen. Är grenen redan borttagen för hand räknas det som klart.
+- **Inget nytt varv startar innan borttagningen är klar**, så att snabbtestservern inte hinner
+  driftsättas med något annat emellan. Ett varv som redan pågår får köra klart, och borttagningen
+  görs direkt efteråt. En borttagning som misslyckats och väntar på IT håller inte tillbaka något.
 - **Har arbetet inte pushat något** tas det bort direkt.
-- Ändringar som IT redan har fört vidare från `test` till ett annat repo påverkas inte.
+- Ett klart arbete kan inte avbrytas. Det finns redan på `test`, och tas bort som vilken ändring som helst.
 
 ### Samtal tas bort
 
@@ -319,7 +345,7 @@ inte får bero på modellen:
    tills något kommer in, så ett nytt meddelande tas upp direkt. När inget händer blir det ungefär
    5 förfrågningar i minuten för båda looparna tillsammans (mätt), plus hjärtslagen.
    `pollSeconds` och `ideaPollSeconds` används bara mot en app utan long polling och under paus.
-2. Committar väntande changelog-poster (se [Changelog](#changelog)), raderar sessionerna för
+2. För in klara arbeten i `test` med sina changelog-poster (se [Grenar per samtal](#grenar-per-samtal)), raderar sessionerna för
    borttagna samtal (se [Samtal tas bort](#samtal-tas-bort)) och kontrollerar vilka ändringar som är
    ute på snabbtestservern (se [Driftsatt](#driftsatt)).
 3. Frågar efter arbete (`GET work`) och tar ett samtal i taget (`claim`).
@@ -330,17 +356,17 @@ inte får bero på modellen:
    - fler än `maxRoundsPerHour` varv totalt den senaste timmen, över alla samtal (standard 20)
    - *valfritt*, bara meningsfullt med API-nyckel: `maxBudgetUsdPerDay` per UTC-dygn och
      `maxBudgetUsdPerRound` per varv. Båda är avstängda som standard.
-5. `git pull --rebase` på grenen. En arbetskatalog som inte är ren rörs inte, och varvet kraschar
-   i stället.
+5. Byter till samtalets gren (ny från `test`, eller den befintliga med `test` ihopslaget). En
+   arbetskatalog som inte är ren rörs inte, och varvet kraschar i stället.
 6. `claude -p --output-format json --dangerously-skip-permissions --max-budget-usd <per varv>`,
    med `--resume` på samtalets session. Claude får en systemprompt om att inte committa själv och om
    att svaret läses av objektspecialisten.
 7. Om något ändrats körs `buildCommand`. Om bygget är rött får Claude rätta det i samma session,
    högst `maxBuildFixAttempts` gånger. Förblir det rött pushas ingenting, ändringarna läggs i
    `git stash` och varvet rapporteras som kraschat.
-8. Commit `#<id>: <rubrik>`, push till grenen (vid krock: `pull --rebase` och ett nytt försök), och
-   sedan `reply` med commit och länk till snabbtestservern.
-9. `testCommand` körs, resultatet skickas med `tests`, och om det är grönt flyttas `test-green`.
+8. Commit `#<id>: <rubrik>`, push till samtalets gren och driftsättning därifrån, och sedan `reply`
+   med commit och länk till snabbtestservern.
+9. `testCommand` körs och resultatet skickas med `tests`.
 
 Tidsgränser finns per Claude-anrop (`roundTimeoutMinutes`) och per kommando
 (`commandTimeoutMinutes`). Alla inställningar står i `claudeborgen.json`.
@@ -384,7 +410,8 @@ filerna på grenen. Sådana ändringar görs från värden, och där körs ocks�
 ## Säkerhet
 
 - **Git-behörighet:** deploy-nyckeln får bara skriva till projektrepot. Grenskydd ska hindra pushar
-  till annat än `test` och taggen `test-green`.
+  till annat än `test`, samtalsgrenarna `claudeborgen/*` (som runnern också tar bort) och taggen
+  `test-green`.
 - **Snabbtestservern saknar riktiga hemligheter**, och den riktiga kanalen (läge `Agent`) kan inte
   vara öppen där. `IsolationGuard` stoppar uppstarten i så fall. I läge `FakeRunner` tar
   agent-API:t bara emot en runner som deklarerar fejkläge, och runnern vägrar själv att köra fejk mot

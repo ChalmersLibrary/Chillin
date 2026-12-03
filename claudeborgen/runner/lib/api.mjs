@@ -49,5 +49,6 @@ export function createApi({ apiUrl, token, fake = false, fetchImpl = globalThis.
     deployed: (id, round) => call("POST", `conversations/${id}/rounds/${round}/deployed`),
     sessionsCleaned: (id) => call("POST", `conversations/${id}/cleaned`),
     changelogCommitted: (id, commit) => call("POST", `conversations/${id}/changelog`, { commit }),
+    finishFailed: (id, summary) => call("POST", `conversations/${id}/finish-failed`, { summary }),
   };
 }

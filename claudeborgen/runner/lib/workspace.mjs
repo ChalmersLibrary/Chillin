@@ -27,8 +27,15 @@ export function redact(text) {
   return String(text ?? "").replace(/(https?:\/\/)[^@\s/]+@/g, "$1***@");
 }
 
-export function createWorkspace({ cwd, branch, buildCommand, testCommand, testGreenTag, commandTimeoutMinutes, changelogFile, deployGitUrl = null, deployGitBranch = "master", log = () => {}, runImpl = run, shellImpl = runShell, files }) {
+// Each task conversation works on its own branch, <workBranchPrefix><id> (DESIGN.md, "Grenar per
+// samtal"): every round is pushed there and deployed from there, and nothing reaches `branch` (test)
+// until the owner says "klar" - then it goes in as one commit with the changelog entry, after a
+// green build and green tests. Cancelled work is just its branch deleted.
+export function createWorkspace({ cwd, branch, workBranchPrefix = "claudeborgen/", buildCommand, testCommand, testGreenTag, commandTimeoutMinutes, changelogFile, deployGitUrl = null, deployGitBranch = "master", log = () => {}, runImpl = run, shellImpl = runShell, files }) {
   const timeoutMs = commandTimeoutMinutes * 60 * 1000;
+  const workBranch = (conversationId) => `${workBranchPrefix}${conversationId}`;
+  // The branch the current round works on (set by prepare); commitAndPush pushes there.
+  let current = null;
 
   async function git(...args) {
     const r = await runImpl("git", args, { cwd, timeoutMs: 5 * 60 * 1000 });
@@ -36,47 +43,80 @@ export function createWorkspace({ cwd, branch, buildCommand, testCommand, testGr
     return r.stdout.trim();
   }
 
+  // Like git(), but the caller decides what a failure means.
+  const tryGit = (...args) => runImpl("git", args, { cwd, timeoutMs: 5 * 60 * 1000 });
+
   async function command(line) {
     const r = await shellImpl(line, { cwd, timeoutMs });
     const summary = r.timedOut ? `Avbröts efter ${commandTimeoutMinutes} minuter.\n${tail(r.output)}` : tail(r.output);
     return { ok: r.code === 0, summary };
   }
 
+  async function remoteBranchExists(name) {
+    return (await tryGit("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`)).code === 0;
+  }
+
+  // A clean tree, up to date with GitHub, on `branch`. Refuses a dirty tree rather than guessing
+  // whose changes those are.
+  async function onCleanBranch() {
+    if ((await git("status", "--porcelain")) !== "")
+      throw new RoundFailure("Arbetskatalogen har oincheckade ändringar sedan tidigare. Runnern rör dem inte - någon behöver titta (git status).");
+    await git("fetch", "--prune", "origin");
+    await git("checkout", "-B", branch, `origin/${branch}`);
+  }
+
+  async function deleteWorkBranch(name) {
+    if (await remoteBranchExists(name)) {
+      const r = await tryGit("push", "origin", "--delete", name);
+      if (r.code !== 0) log(`Kunde inte ta bort grenen ${name} på GitHub: ${tail(r.output, 500)}`);
+    }
+    await tryGit("branch", "-D", name); // there may be no local copy - fine
+  }
+
   return {
+    workBranch,
+
     async hasChanges() {
       return (await git("status", "--porcelain")) !== "";
     },
 
-    // Up to date with the branch before Claude starts. Refuses a dirty tree rather than guessing
-    // whose changes those are.
-    async prepare() {
-      if (await this.hasChanges())
-        throw new RoundFailure("Arbetskatalogen har oincheckade ändringar sedan tidigare. Runnern rör dem inte - någon behöver titta (git status).");
-      await git("fetch", "origin", branch);
-      await git("checkout", branch);
-      await git("pull", "--rebase", "origin", branch);
+    // On the conversation's branch before Claude starts: the existing one, or a new one from
+    // `branch`. What has reached `branch` since is merged in, so the work is always tried against
+    // the latest - and so "klar" later goes in without conflicts.
+    async prepare(conversationId) {
+      await onCleanBranch();
+      const name = workBranch(conversationId);
+      const exists = await remoteBranchExists(name);
+      await git("checkout", "-B", name, exists ? `origin/${name}` : `origin/${branch}`);
+      if (exists) {
+        const merge = await tryGit("merge", "--no-edit", `origin/${branch}`);
+        if (merge.code !== 0) {
+          await tryGit("merge", "--abort");
+          await tryGit("reset", "--hard", `origin/${name}`);
+          throw new RoundFailure(`Samtalets gren ${name} krockar med det som tillkommit på ${branch} sedan arbetet började, och git kunde inte slå ihop dem. IT behöver slå ihop dem för hand:\n${tail(merge.output, 1500)}`);
+        }
+      }
+      current = name;
     },
 
     build: () => command(buildCommand),
     test: () => command(testCommand),
 
+    // The round's changes, pushed to the conversation's branch and deployed from there. Only the
+    // runner writes that branch, so there is nothing to rebase onto.
     async commitAndPush(message) {
+      if (!current) throw new Error("commitAndPush utan prepare - vilken gren?");
       await git("add", "-A");
       await git("commit", "-m", message);
-      try {
-        await git("push", "origin", `HEAD:${branch}`);
-      } catch {
-        // Someone else pushed meanwhile: rebase onto it once and retry.
-        await git("pull", "--rebase", "origin", branch);
-        await git("push", "origin", `HEAD:${branch}`);
-      }
+      await git("push", "origin", `HEAD:refs/heads/${current}`);
       await this.deploy();
       return git("rev-parse", "HEAD");
     },
 
     // Azure Local Git: pushing there builds and deploys (DESIGN.md, "Driftsättning"). Forced - it's a
-    // deploy target, not a source of truth, so it simply gets exactly what the branch has. A failure
-    // doesn't fail the round (the change is on GitHub); the next push deploys everything anyway.
+    // deploy target, not a source of truth, so it simply gets exactly what HEAD is: a conversation's
+    // branch after a round, `branch` after "klar" or a cancel. A failure doesn't fail the round (the
+    // change is on GitHub); the next push deploys everything anyway.
     async deploy() {
       if (!deployGitUrl) return;
       const r = await runImpl("git", ["push", "--force", deployGitUrl, `HEAD:${deployGitBranch}`], { cwd, timeoutMs: 10 * 60 * 1000 });
@@ -99,43 +139,71 @@ export function createWorkspace({ cwd, branch, buildCommand, testCommand, testGr
     async isDeployed(commit, deployedCommit) {
       if (!deployedCommit) return false;
       if (commit === deployedCommit) return true;
-      await runImpl("git", ["fetch", "--quiet", "origin", branch], { cwd, timeoutMs: 5 * 60 * 1000 });
+      await runImpl("git", ["fetch", "--quiet", "origin"], { cwd, timeoutMs: 5 * 60 * 1000 });
       const r = await runImpl("git", ["merge-base", "--is-ancestor", commit, deployedCommit], { cwd, timeoutMs: 60 * 1000 });
       return r.code === 0; // 1 = not included; anything else (unknown commit) = can't tell, so not yet
     },
 
-    // "Avbryt och ta bort arbete" (DESIGN.md, "Avbryta ett arbete"): revert everything the work
-    // pushed, newest first, as one commit - built first, like any change. A conflict (later work
-    // builds on it) or a red build pushes nothing and is reported. Returns the commit, or HEAD if
-    // there was nothing left to revert (someone already did it by hand).
-    async revertWork({ conversationId, title, commits }) {
-      await this.prepare();
-      const newestFirst = [...commits].reverse();
-      const revert = await runImpl("git", ["revert", "--no-commit", ...newestFirst], { cwd, timeoutMs: 5 * 60 * 1000 });
-      if (revert.code !== 0) {
-        await runImpl("git", ["revert", "--abort"], { cwd, timeoutMs: 60 * 1000 });
-        await runImpl("git", ["reset", "--hard", "HEAD"], { cwd, timeoutMs: 60 * 1000 });
-        throw new RoundFailure(`git revert gick inte rent igenom, troligen för att senare arbete bygger på samma kod:\n${tail(revert.output, 1500)}`);
-      }
-      if (!(await this.hasChanges())) return git("rev-parse", "HEAD");
-
-      const build = await this.build();
-      if (!build.ok) {
-        // The tree was clean before the revert (prepare), so this only throws away the revert.
-        await runImpl("git", ["reset", "--hard", "HEAD"], { cwd, timeoutMs: 60 * 1000 });
-        throw new RoundFailure(`Bygget blev rött utan arbetets ändringar:\n${build.summary}`);
-      }
-      return this.commitAndPush(`#${conversationId}: Avbrutet – ändringarna borttagna (${title})`);
+    // "Avbryt och ta bort arbete" (DESIGN.md, "Avbryta ett arbete"): nothing of the work reached
+    // `branch`, so it's only the conversation's branch that goes. The fast test server goes back
+    // to `branch`. Returns `branch`'s commit.
+    async discardWork({ conversationId }) {
+      await onCleanBranch();
+      await deleteWorkBranch(workBranch(conversationId));
+      current = null;
+      await this.deploy();
+      return git("rev-parse", "HEAD");
     },
 
-    // A done conversation's changelog entry, as its own small commit - no Claude, no build: it's
-    // data the app reads. Returns the commit (HEAD if the entry was already there).
-    async commitChangelogEntry(entry) {
+    // "Klar" (DESIGN.md, "Changelog"): the conversation's branch goes into `branch` as one commit,
+    // together with its changelog entry - but only with a green build and green tests. A conflict or
+    // anything red throws RoundFailure and leaves `branch` untouched. Safe to repeat: work already
+    // in returns `branch`'s commit. A conversation that never pushed anything gets just its entry.
+    async finishWork({ conversationId, date, text }) {
       if (!changelogFile) throw new RoundFailure("claudeborgen.json saknar changelogFile.");
-      await this.prepare();
-      const changed = addChangelogEntry(path.join(cwd, changelogFile), entry, files);
-      if (!changed) return git("rev-parse", "HEAD");
-      return this.commitAndPush(`Changelog: #${entry.conversationId} ${entry.text}`);
+      await onCleanBranch();
+      const name = workBranch(conversationId);
+      const hasWork = await remoteBranchExists(name);
+
+      const undo = async () => { await tryGit("reset", "--hard", `origin/${branch}`); await tryGit("clean", "-fd"); };
+      if (hasWork) {
+        const merge = await tryGit("merge", "--squash", `origin/${name}`);
+        if (merge.code !== 0) {
+          await undo();
+          throw new RoundFailure(`Arbetet på ${name} krockar med det som tillkommit på ${branch}, och git kunde inte slå ihop dem. Inget har förts in:\n${tail(merge.output, 1500)}`);
+        }
+      }
+      addChangelogEntry(path.join(cwd, changelogFile), { conversationId, date, text }, files);
+
+      if (!(await this.hasChanges())) {
+        // Already in (a repeat after the report to the app failed): just tidy up.
+        if (hasWork) await deleteWorkBranch(name);
+        return git("rev-parse", "HEAD");
+      }
+
+      if (hasWork) {
+        const build = await this.build();
+        if (!build.ok) { await undo(); throw new RoundFailure(`Bygget blev rött när arbetet slogs ihop med ${branch}. Inget har förts in:\n${build.summary}`); }
+        const tests = await this.test();
+        if (!tests.ok) { await undo(); throw new RoundFailure(`Testerna blev röda när arbetet slogs ihop med ${branch}. Inget har förts in:\n${tests.summary}`); }
+      }
+
+      await git("add", "-A");
+      await git("commit", "-m", `#${conversationId}: ${text}`);
+      try {
+        await git("push", "origin", `HEAD:${branch}`);
+      } catch (e) {
+        await undo(); // someone pushed meanwhile - the next poll starts over from theirs
+        throw e;
+      }
+      const commit = await git("rev-parse", "HEAD");
+      current = null;
+      await this.deploy();
+      if (hasWork) {
+        await deleteWorkBranch(name);
+        try { await this.markGreen(commit); } catch (e) { log(`Kunde inte flytta ${testGreenTag}: ${e.message}`); }
+      }
+      return commit;
     },
   };
 }
@@ -158,8 +226,8 @@ export function createFakeWorkspace({ markers }) {
     },
     commitAndPush: async () => `fejk${Date.now().toString(16).slice(-5)}${++counter}`,
     deploy: async () => {},
-    commitChangelogEntry: async () => `fejk-changelog${++counter}`,
-    revertWork: async () => `fejk-revert${++counter}`,
+    finishWork: async () => `fejk-klar${++counter}`,
+    discardWork: async () => `fejk-borttaget${++counter}`,
     isDeployed: async () => true,
     stash: async () => {},
     markGreen: async () => {},

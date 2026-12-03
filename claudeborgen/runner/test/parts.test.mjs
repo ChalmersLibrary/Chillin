@@ -7,7 +7,7 @@ import { createClaude } from "../lib/claude.mjs";
 import { loadConfig } from "../lib/config.mjs";
 import { createFakes } from "../lib/fake.mjs";
 import { buildPrompt, parseChangelog, parseQuestion, SYSTEM_PROMPT } from "../lib/prompt.mjs";
-import { commitChangelog, runRound } from "../lib/round.mjs";
+import { finishDoneWork, runRound } from "../lib/round.mjs";
 import { addChangelogEntry, createWorkspace } from "../lib/workspace.mjs";
 import { CONFIG, conversation, fakeApi, heartbeatRecorder } from "./helpers.mjs";
 
@@ -121,29 +121,34 @@ test("prompt: a new session gets the whole conversation, with authors", () => {
 
 // --- workspace (real git/build commands, faked process runner) -------------------------------
 
-test("workspace: refuses a dirty tree, pulls the branch, commits and pushes, retries a rejected push once", async () => {
+test("workspace: refuses a dirty tree; rounds work on the conversation's branch and push there", async () => {
   const gitCalls = [];
-  let pushes = 0;
   let status = " M file.cs";
+  let remoteBranch = false;
   const runImpl = async (command, args) => {
     gitCalls.push(args.join(" "));
     if (args[0] === "status") return { code: 0, stdout: status, output: "" };
-    if (args[0] === "push" && args[2].startsWith("HEAD:") && ++pushes === 1) return { code: 1, stdout: "", output: "rejected" };
+    if (args[0] === "rev-parse" && args[1] === "--verify") return { code: remoteBranch ? 0 : 1, stdout: "", output: "" };
     if (args[0] === "rev-parse") return { code: 0, stdout: "deadbeef\n", output: "" };
     return { code: 0, stdout: "", output: "" };
   };
   const ws = createWorkspace({ cwd: "/proj", branch: "test", buildCommand: "b", testCommand: "t", testGreenTag: "test-green", commandTimeoutMinutes: 1, runImpl, shellImpl: async () => ({ code: 0, output: "ok" }) });
 
-  await assert.rejects(ws.prepare(), /oincheckade ändringar/);
+  await assert.rejects(ws.prepare(7), /oincheckade ändringar/);
 
   status = "";
-  await ws.prepare();
-  assert.deepEqual(gitCalls.slice(-3), ["fetch origin test", "checkout test", "pull --rebase origin test"]);
+  await ws.prepare(7);
+  assert.deepEqual(gitCalls.slice(-4), ["fetch --prune origin", "checkout -B test origin/test", "rev-parse --verify --quiet refs/remotes/origin/claudeborgen/7", "checkout -B claudeborgen/7 origin/test"]);
 
   const sha = await ws.commitAndPush("#7: Exportknapp");
   assert.equal(sha, "deadbeef");
   assert.ok(gitCalls.includes("commit -m #7: Exportknapp"));
-  assert.equal(gitCalls.filter((c) => c === "push origin HEAD:test").length, 2);
+  assert.ok(gitCalls.includes("push origin HEAD:refs/heads/claudeborgen/7"));
+  assert.ok(!gitCalls.some((c) => c.startsWith("push origin HEAD:test")), "Nothing straight to test.");
+
+  remoteBranch = true;
+  await ws.prepare(7);
+  assert.deepEqual(gitCalls.slice(-2), ["checkout -B claudeborgen/7 origin/claudeborgen/7", "merge --no-edit origin/test"]);
 
   await ws.markGreen("deadbeef");
   assert.ok(gitCalls.includes("tag -f test-green deadbeef"));
@@ -216,45 +221,34 @@ test("changelog: a missing file starts a new one; a broken one is an error, not 
   assert.equal(broken.files["/p/changelog.json"], "{ inte json");
 });
 
-test("changelog: workspace pulls, writes, commits and pushes as its own commit", async () => {
-  const gitCalls = [];
-  const fs = memoryFiles({ "/proj/Chalmers.ILL/changelog.json": "[]" });
-  const runImpl = async (command, args) => {
-    gitCalls.push(args.join(" "));
-    if (args[0] === "status") return { code: 0, stdout: "", output: "" };
-    if (args[0] === "rev-parse") return { code: 0, stdout: "c0ffee\n", output: "" };
-    return { code: 0, stdout: "", output: "" };
-  };
-  const ws = createWorkspace({ cwd: "/proj", branch: "test", buildCommand: "b", testCommand: "t", testGreenTag: "g", commandTimeoutMinutes: 1, changelogFile: "Chalmers.ILL/changelog.json", runImpl, files: fs });
-
-  const commit = await ws.commitChangelogEntry({ conversationId: 12, date: "2026-10-21", text: "Exportknapp" });
-
-  assert.equal(commit, "c0ffee");
-  assert.ok(gitCalls.includes("pull --rebase origin test"));
-  assert.ok(gitCalls.includes("commit -m Changelog: #12 Exportknapp"));
-  assert.ok(gitCalls.includes("push origin HEAD:test"));
-  assert.equal(JSON.parse(fs.files["/proj/Chalmers.ILL/changelog.json"])[0].conversationId, 12);
-});
-
-test("changelog: the runner reports each committed entry; a failure is only logged", async () => {
+test("klar: the runner reports each finished work; red/conflicts reopen it, anything else is retried", async () => {
+  const { RoundFailure } = await import("../lib/errors.mjs");
   const reported = [];
+  const failed = [];
   const logs = [];
   const api = {
-    pendingChangelog: async () => [{ conversationId: 1, date: "d", text: "Ett" }, { conversationId: 2, date: "d", text: "Två" }],
+    pendingChangelog: async () => [{ conversationId: 1, date: "d", text: "Ett" }, { conversationId: 2, date: "d", text: "Två" }, { conversationId: 3, date: "d", text: "Tre" }],
     changelogCommitted: async (id, commit) => { reported.push([id, commit]); },
+    finishFailed: async (id, summary) => { failed.push([id, summary]); },
   };
   const workspace = {
-    commitChangelogEntry: async (entry) => { if (entry.conversationId === 2) throw new Error("push rejected"); return "abc"; },
+    finishWork: async (entry) => {
+      if (entry.conversationId === 2) throw new Error("push rejected");
+      if (entry.conversationId === 3) throw new RoundFailure("Testerna blev röda");
+      return "abc";
+    },
   };
-  await commitChangelog({ api, heartbeat: heartbeatRecorder(), workspace, log: (m) => logs.push(m) });
+  await finishDoneWork({ api, heartbeat: heartbeatRecorder(), workspace, log: (m) => logs.push(m) });
 
   assert.deepEqual(reported, [[1, "abc"]]);
-  assert.ok(logs.some((l) => /#2: kunde inte committa/.test(l)));
+  assert.deepEqual(failed, [[3, "Testerna blev röda"]]);
+  assert.ok(logs.some((l) => /#2: kunde inte föras in, försöker igen/.test(l)));
 });
 
-test("changelog: the fake runner never commits", async () => {
+test("klar: the fake runner never commits", async () => {
   const fakes = createFakes({ heartbeat: heartbeatRecorder(), offlineMs: 0, phaseDelayMs: 0 });
-  assert.match(await fakes.workspace.commitChangelogEntry({ conversationId: 1, date: "d", text: "X" }), /^fejk/);
+  assert.match(await fakes.workspace.finishWork({ conversationId: 1, date: "d", text: "X" }), /^fejk/);
+  assert.match(await fakes.workspace.discardWork({ conversationId: 1 }), /^fejk/);
 });
 
 // --- quota ----------------------------------------------------------------------------------

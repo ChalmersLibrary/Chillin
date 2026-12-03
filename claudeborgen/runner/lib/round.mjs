@@ -1,6 +1,7 @@
 // One round of a conversation (PROTOCOL.md, "Ett varv, sett från runnern"). The rules that must
 // not depend on the model live here as code: build before push, tests after, at most N build-fix
-// attempts, nothing pushed on failure, test-green only on green.
+// attempts, nothing pushed on failure. Rounds push to the conversation's own branch; only "klar"
+// brings the work into `test`, after green tests (DESIGN.md, "Grenar per samtal").
 import { QuotaExhausted, RoundFailure } from "./errors.mjs";
 import { buildFixPrompt, buildPrompt, parseChangelog, parseQuestion } from "./prompt.mjs";
 
@@ -68,7 +69,7 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
       guards.recordRound(conversationId);
     }
 
-    await workspace.prepare();
+    await workspace.prepare(conversationId);
 
     await heartbeat.working(conversationId, "implementerar");
     let answer = await claude(buildPrompt(conversation, { resume: !!sessionId }), { sessionId });
@@ -122,13 +123,6 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
       const tests = await workspace.test();
       await api.tests(conversationId, commit, tests.ok, tests.summary);
       log(`#${conversationId}: testerna ${tests.ok ? "gröna" : "röda"}`);
-      if (tests.ok) {
-        try {
-          await workspace.markGreen(commit);
-        } catch (e) {
-          log(`#${conversationId}: kunde inte flytta ${config.testGreenTag}: ${e.message}`);
-        }
-      }
     }
   } catch (e) {
     if (e instanceof QuotaExhausted) {
@@ -224,8 +218,9 @@ export async function runIdeaRound({ api, claude, conversationId, guards, log = 
   }
 }
 
-// "Avbryt och ta bort arbete": revert what cancelled work pushed (DESIGN.md, "Avbryta ett arbete").
-// No Claude. Success removes the conversation on the app's side; failure flags it for IT.
+// "Avbryt och ta bort arbete": the conversation's branch is deleted (DESIGN.md, "Avbryta ett
+// arbete") - nothing of it reached `test`. No Claude. Success removes the conversation on the
+// app's side; failure flags it for IT.
 export async function revertCancelledWork({ api, heartbeat, workspace, log = () => {} }) {
   let pending = [];
   try {
@@ -238,16 +233,9 @@ export async function revertCancelledWork({ api, heartbeat, workspace, log = () 
   for (const work of pending) {
     try {
       await heartbeat.working(work.conversationId, "tar bort ändringar");
-      const commit = await workspace.revertWork(work);
+      const commit = await workspace.discardWork(work);
       await api.reverted(work.conversationId, commit);
-      log(`#${work.conversationId}: avbrutet, ${work.commits.length} commit(ar) borttagna (${commit.slice(0, 10)})`);
-
-      // test-green may still point at a commit with the cancelled work in it - move it past the
-      // revert once the tests agree, like after any round.
-      await heartbeat.working(work.conversationId, "kör tester");
-      const tests = await workspace.test();
-      if (tests.ok) await workspace.markGreen(commit);
-      else log(`#${work.conversationId}: testerna är röda efter borttagningen; test-green flyttas inte.`);
+      log(`#${work.conversationId}: avbrutet, grenen borttagen; snabbtestservern kör ${commit.slice(0, 10)} igen`);
     } catch (e) {
       const summary = e instanceof RoundFailure ? e.message : `Runnern kunde inte ta bort ändringarna: ${e.message}`;
       log(`#${work.conversationId}: ${summary}`);
@@ -258,10 +246,11 @@ export async function revertCancelledWork({ api, heartbeat, workspace, log = () 
   }
 }
 
-// After "klar": commit the conversation's changelog entry to the project's changelog file, so it
-// travels with the code (DESIGN.md, "Changelog"). Failures are only logged and retried on the next
-// poll - the conversation itself is done either way.
-export async function commitChangelog({ api, heartbeat, workspace, log = () => {} }) {
+// After "klar": the conversation's branch goes into `test` as one commit with its changelog entry,
+// so the entry travels with the code (DESIGN.md, "Changelog"). A conflict or red build/tests is the
+// work's problem: reported, and the conversation reopens for the owner and IT. Anything else (the
+// network, a push race) is only logged and retried on the next poll.
+export async function finishDoneWork({ api, heartbeat, workspace, log = () => {} }) {
   let pending = [];
   try {
     pending = await api.pendingChangelog();
@@ -272,12 +261,17 @@ export async function commitChangelog({ api, heartbeat, workspace, log = () => {
 
   for (const entry of pending) {
     try {
-      await heartbeat.working(entry.conversationId, "uppdaterar changelogen");
-      const commit = await workspace.commitChangelogEntry(entry);
+      await heartbeat.working(entry.conversationId, "för in arbetet i test");
+      const commit = await workspace.finishWork(entry);
       await api.changelogCommitted(entry.conversationId, commit);
-      log(`#${entry.conversationId}: changelog-posten committad (${commit.slice(0, 10)})`);
+      log(`#${entry.conversationId}: klart och infört (${commit.slice(0, 10)})`);
     } catch (e) {
-      log(`#${entry.conversationId}: kunde inte committa changelog-posten: ${e.message}`);
+      if (e instanceof RoundFailure) {
+        log(`#${entry.conversationId}: kunde inte föras in: ${e.message}`);
+        try { await api.finishFailed(entry.conversationId, e.message); } catch (reportError) { log(`#${entry.conversationId}: kunde inte rapportera: ${reportError.message}`); }
+      } else {
+        log(`#${entry.conversationId}: kunde inte föras in, försöker igen: ${e.message}`);
+      }
     } finally {
       await heartbeat.idle();
     }
