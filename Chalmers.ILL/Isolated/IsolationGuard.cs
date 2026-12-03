@@ -3,7 +3,6 @@ using System.Linq;
 using Chalmers.ILL.Configuration;
 using Chalmers.ILL.Connections;
 using Chalmers.ILL.Mail;
-using Chalmers.ILL.MediaItems;
 using Chalmers.ILL.OrderItems;
 using Chalmers.ILL.Patron;
 using Chalmers.ILL.Repositories;
@@ -23,7 +22,6 @@ namespace Chalmers.ILL.Isolated
         public static readonly Type[] SeamInterfaces =
         {
             typeof(IMailWebApi),
-            typeof(IMediaItemManager),
             typeof(IPatronDataProvider),
             typeof(IAffiliationDataProvider),
             typeof(IPersonDataProvider),

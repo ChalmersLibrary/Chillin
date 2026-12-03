@@ -45,7 +45,7 @@ Dessa är avstämda med användaren 2026-09-09/10 och ska inte omprövas utan ny
 | Fråga | Beslut |
 |---|---|
 | Target framework | **`net10.0`** (LTS), men via `net48` som mellanstation — se fas 1a/1b. OBS: bara SDK 9.0.109 finns installerat på maskinen, SDK 10 måste installeras före fas 1b. |
-| Lagring | **Ta bort databasen helt.** EF6, SQL Server och de 19 migrationerna ersätts av en fil per order på disk. Motiverat av att datamodellen redan är ett dokumentaggregat och att all sökning sker i Elasticsearch — se fas 7. *(Ersätter tidigare beslut om att behålla EF6; det föll när datamodellen granskades närmare.)* |
+| Lagring | **Ta bort databasen helt.** EF6, SQL Server och de 19 migrationerna ersätts av en fil per order på disk. Motiverat av att datamodellen redan är ett dokumentaggregat och att all sökning sker i Elasticsearch — se fas 7. *(Ersätter tidigare beslut om att behålla EF6; det föll när datamodellen granskades närmare.)* **Bilagorna** ligger också som filer, under `DataPath/media`, i stället för i Azure Blob Storage — inget lagringskonto eller nätverksberoende när appen körs. Se "Flytta bilagorna från Blob Storage till filer" i fas 7. *(2026-12-03)* |
 | Sökning | **Lucene.NET-index på lokal disk med en kopia under `DataPath`, Elasticsearch borttaget helt** — även mallarna och chillin-texterna, som nu är filer. Indexet är den enda vägen för sökning, statistik, bulkdata och de få icke-nyckelbaserade uppslagen. Uppstart läser tillbaka kopian; saknas den byggs indexet om från orderfilerna i bakgrunden. Se "Ersätt Elasticsearch med Lucene.NET" före fas 11. *(Ersätter beslutet "Elasticsearch är oförändrat"; avstämt 2026-11-09 efter ett mätförsök. Lokal disk med kopia avstämt 2026-11-11, efter mätningar på snabbtestservern.)* |
 | Driftmiljö | **Azure App Service för Linux** (webbapp, inte container). Byte från dagens Windows-plan — valt för dev/drift-paritet, se fas 10. Kräver ny App Service-plan; kod­arbetet är identiskt oavsett. |
 | Utvecklingsmiljö | **Linux**, direkt och i devcontainer. Samma OS som drift, vilket är hela poängen. |
@@ -54,7 +54,7 @@ Dessa är avstämda med användaren 2026-09-09/10 och ska inte omprövas utan ny
 | Mail | **Graph-vägen är den som körs i drift.** EWS (`ExchangeMailWebApi.cs`, `EWS-Api-2.0`) tas bort helt, inte migreras. |
 | DbContext-livstid | **Frågan bortfaller** med lagringsbytet ovan. Dagens `Dictionary<threadId, DbContext>` utan låsning försvinner tillsammans med EF6 i stället för att byggas om till scoped DI. |
 | Loggning | **log4net behålls**, `Microsoft.Extensions.Logging` väljs bort. Loggfiler på disk, minimal Azure-integration, ingen Application Insights. M.E.L. har ingen inbyggd filprovider, så ett byte hade krävt Serilog/NLog som nytt beroende. Se fas 6. *(2026-09-16)* |
-| Isolerad testserver | **Egen Azure App Service på Linux-planet**, helt avskuren: alla integrationer fejkade i processen, även Blob Storage. Sökningen är densamma som i drift (Lucene), inte fejkad. Persistent egen data under `/home/data`. Inga testverktyg i gränssnittet. Se fas 10, "Isolerad testserver". *(2026-09-16)* |
+| Isolerad testserver | **Egen Azure App Service på Linux-planet**, helt avskuren: alla integrationer fejkade i processen. Sökningen (Lucene) och bilagelagringen (filer) är desamma som i drift, inte fejkade. Persistent egen data under `/home/data`. Inga testverktyg i gränssnittet. Se fas 10, "Isolerad testserver". *(2026-09-16)* |
 
 **Arbetsordning härifrån** (avstämd 2026-09-16, ersätter den rena fasföljden):
 
@@ -1825,12 +1825,41 @@ EF6-på-`net10.0` behöver inte längre verifieras.
   **Kvarstår innan verktyget kan köras mot riktig data:** en provkörning mot en faktiskt återställd
   kopia av databasen (för att verifiera schemamappningen mot verklig data, inte bara mot
   migrationshistoriken), samt beslut om hur en anonymiserad testdatakopia produceras för
-  utvecklingsmiljön (se punkten om testdata vid brytpunkten).
+  utvecklingsmiljön (se punkten om testdata vid brytpunkten). Vid driftsättningen körs verktyget
+  dessutom med `--storage-connection-string`, så att bilagorna följer med (se nästa punkt).
 
-- [ ] **Sätt upp backup av orderfilerna**
+- [x] **Flytta bilagorna från Blob Storage till filer** *(avstämt 2026-12-03)*
+  Samma skäl som för orderfilerna: färre externa beroenden. `FileMediaItemManager`
+  (`Chalmers.ILL/MediaItems/`) var isolerade lägets fejk för Blob Storage sedan fas 6 och används nu
+  i båda lägena; `BlobStorageMediaItemManager`, `StorageConnectionString` och paketet
+  `Azure.Storage.Blobs` är borta ur appen. `IMediaItemManager` är därmed ingen Live/isolerat-söm
+  längre (borttagen ur `IsolationGuard.SeamInterfaces`). Layout: `DataPath/media/<id>` och
+  `<id>.meta.json` med blobmetadatans fyra fält — samma som testservern redan hade, så dess data
+  fungerar oförändrat.
+
+  Härdat inför drift: `GetOne` godtar bara en GUID (id:t kommer direkt från URL:en och fick tidigare
+  bygga en sökväg), båda filerna skrivs till ett temporärt namn och döps om på plats med metafilen
+  sist, och `DeleteOlderThan` städar bort avbrutna skrivningar äldre än gränsen. Karaktäriserings-
+  och härdningstester i `Chalmers.ILL.Tests/MediaItems/FileMediaItemManagerTest.cs`; e2e täcker
+  bilagor via `import.spec.ts`, som redan körde mot samma klass.
+
+  **Befintliga bilagor** flyttas av migreringsverktyget: `--storage-connection-string` läser
+  containern `chillinmedia` (bara läsning) och skriver varje blob via `FileMediaItemManager.Import`
+  med **samma id och skapandedatum**, så att länkarna i ordrarnas bilagelistor fortsätter fungera och
+  30-dagarsrensningen räknar från rätt dag. Varje bilaga läses tillbaka och jämförs byte för byte och
+  fält för fält (`MediaExport`, testat i `MediaExportTest`). Namnet avkodas med `UnescapeDataString`,
+  som hanterar både `master`s `EscapeUriString` och den senare `EscapeDataString`. Underhållsjobbet
+  tar bort bilagor äldre än 30 dagar, så det rör sig om ungefär en månads bilagor.
+
+  **Kvarstår:** provkörning mot det riktiga lagringskontot (inte möjlig från den här miljön), och att
+  lagringskontot avvecklas först när driften gått stabilt en tid — det är återställningsvägen.
+
+- [ ] **Sätt upp backup av orderfilerna och bilagorna**
   Databasen gav point-in-time-återställning; filer gör det inte automatiskt. Å andra sidan är JSON
   triviala att kopiera — en schemalagd kopiering till Blob Storage räcker långt, och ger dessutom en
-  läsbar arkivform. Bestäm frekvens och retention innan driftsättning.
+  läsbar arkivform. Bilagorna under `DataPath/media` ska med i samma backup (ett lagringskonto som
+  *backupmål* är inget körberoende). Kontrollera App Service-backupens storleksgräns för planens nivå
+  om den används i stället. Bestäm frekvens och retention innan driftsättning.
 
 ---
 
@@ -1861,6 +1890,8 @@ GAC/VS, inte NuGet.
   signatur eller body. Den behöver inte förenklas, bara följa med interfacets namnbyte.
 
 - [x] **Byt `WindowsAzure.Storage` (7.1.2) mot `Azure.Storage.Blobs`**
+  *(Historik: Blob Storage togs senare bort ur appen helt, se "Flytta bilagorna från Blob Storage
+  till filer" i fas 7. `Azure.Storage.Blobs` finns kvar bara i migreringsverktyget.)*
   Avgränsat till `MediaItems/BlobStorageMediaItemManager.cs` (129 rader): `CloudStorageAccount` (3),
   `CloudBlobClient` (3), `CloudBlobContainer` (3), `CloudBlockBlob` (5), plus 16 medlemsanrop
   (`UploadFromStream`, `FetchAttributes`, `Metadata[...]`, `SetMetadata`, `Properties.ContentType`,
@@ -2362,7 +2393,7 @@ den måste bevaras när koden byter till `ForwardedHeaders`.
   Med Linux på båda sidor är devcontainern en trogen repetition av produktion, så den här punkten är
   inte längre den riskspärr den hade varit vid ett OS-glapp — men den är fortfarande motiverad.
   Kvarvarande skillnader som bara finns i Azure: front-endens uppladdningsgräns, `X-Forwarded-*` och
-  TLS-terminering, `/home`-lagringen, `Always On`-beteendet, och åtkomsten till Blob Storage och
+  TLS-terminering, `/home`-lagringen (där även bilagorna ligger nu), `Always On`-beteendet, och åtkomsten till
   FOLIO från Azures nätverk snarare än från utvecklingsmaskinen.
   Kör fas 11 mot den nya Linux-appen innan domänen flyttas dit (se punkten om planbytet ovan).
 
@@ -2726,8 +2757,8 @@ som ändå kräver handpåläggning är utmärkta nedan.
 **Kör den slutliga genomgången mot den nya Linux-appen i Azure, inte bara i devcontainern.** Samma OS
 på båda sidor gör devcontainern till en trogen repetition, så glappet är litet — men inte noll. Det
 som bara finns i Azure: front-endens uppladdningsgräns, `X-Forwarded-*` och TLS-terminering,
-`/home`-lagringen (där sökindexet ligger), `Always On`, och nätverksåtkomsten till Blob Storage och
-FOLIO. Den gamla Windows-appen kan stå kvar orörd som återställningsväg tills domänen flyttas (se fas 10).
+`/home`-lagringen (där sökindexets kopia, orderfilerna och bilagorna ligger), `Always On`, och
+nätverksåtkomsten till FOLIO. Den gamla Windows-appen kan stå kvar orörd som återställningsväg tills domänen flyttas (se fas 10).
 
 **Ärvda, ännu overifierade punkter från Umbraco-borttagningen** (markerade "ej verifierat i webbläsare"
 i [TODO-remove-umbraco.md](TODO-remove-umbraco.md)) — de är fortfarande overifierade och måste med här:

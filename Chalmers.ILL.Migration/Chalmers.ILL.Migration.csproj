@@ -20,6 +20,9 @@
          since 4.5) and sufficient for the plain SELECT-only workload here. Swap it if
          Microsoft.Data.SqlClient becomes available. -->
     <PackageReference Include="System.Data.SqlClient" Version="4.8.6" />
+    <!-- Reads the attachments out of the old Blob Storage container (BlobMediaItemSource). The app
+         itself no longer references it - attachments are files under DataPath. -->
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.24.0" />
   </ItemGroup>
 
   <ItemGroup>

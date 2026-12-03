@@ -70,6 +70,8 @@ namespace Chalmers.ILL
             services.AddSingleton<IOrderItemSearcher>(orderItemSearcher);
             services.AddTransient<ITemplateService, FileTemplateService>();
             services.AddTransient<IChillinTextRepository, FileChillinTextRepository>();
+            // Attachments are files under DataPath too, in both modes - Blob Storage is gone.
+            services.AddTransient<IMediaItemManager, FileMediaItemManager>();
 
             // Rebuild now that the seam registrations above exist, so the resolves below can
             // construct their dependencies.
@@ -137,7 +139,6 @@ namespace Chalmers.ILL
         {
             // EWS is gone (fas 8) - Graph is the only mail path now, see designbeslut in CLAUDE.md.
             services.AddTransient<IMailWebApi, MicrosoftGraphMailWebApi>();
-            services.AddTransient<IMediaItemManager, BlobStorageMediaItemManager>();
             services.AddTransient<IAffiliationDataProvider, PdbAffiliationDataProvider>();
             services.AddTransient<IPersonDataProvider, PdbPersonDataProvider>();
 
@@ -154,7 +155,6 @@ namespace Chalmers.ILL
         private static void RegisterIsolatedSeams(IServiceCollection services)
         {
             services.AddTransient<IMailWebApi, FileMailWebApi>();
-            services.AddTransient<IMediaItemManager, FileMediaItemManager>();
 
             // One shared instance backs all three patron-shaped interfaces (fas 6, isolerat läge
             // steg A) so a lookup gives the same answer regardless of which interface asked.
@@ -183,7 +183,6 @@ namespace Chalmers.ILL
                     "########## ISOLERAT LÄGE (Chillin:Isolated=true) ##########\n" +
                     "Inga riktiga integrationer används. Fejkade sömmar:\n" +
                     " - IMailWebApi -> Isolated.FileMailWebApi\n" +
-                    " - IMediaItemManager -> Isolated.FileMediaItemManager\n" +
                     " - IPatronDataProvider/IAffiliationDataProvider/IPersonDataProvider -> Isolated.FilePatronDataProvider\n" +
                     " - IFolioConnection -> Isolated.FakeFolioConnection\n" +
                     " - IFolio*Service/IFolioRepository -> Isolated.FakeFolio\n" +
@@ -191,7 +190,7 @@ namespace Chalmers.ILL
             }
             else
             {
-                _log.Info("Live-läge (Chillin:Isolated=false): riktiga integrationer registrerade (FOLIO, Graph-mail, Azure Blob Storage).");
+                _log.Info("Live-läge (Chillin:Isolated=false): riktiga integrationer registrerade (FOLIO, Graph-mail, PDB).");
             }
         }
     }
