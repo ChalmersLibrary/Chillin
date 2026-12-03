@@ -3220,8 +3220,8 @@ i [TODO-remove-umbraco.md](TODO-remove-umbraco.md)) — de är fortfarande overi
   finns kvar bredvid den aktuella filen) - `rollingStyle=Date` fungerar som konfigurerat.
 - [ ] **De externa integrationerna** — 🖐️ **kräver handpåläggning.** FOLIO och Graph ska vid det här
   laget vara provade mot sina testinstanser (steg 2 i testtrappan ovan); det som återstår här är att
-  verifiera dem i skarp konfiguration, tillsammans med Azure
-  Blob-uppladdning/-nedladdning av bilagor, patrondata och Libris-pollning.
+  verifiera dem i skarp konfiguration, tillsammans med patrondata och Libris-pollning. (Bilagorna
+  är inte längre en extern integration — de ligger som filer under `DataPath/media`, se fas 7.)
   Mailutskick bör gå mot en testadress i det allra sista steget — det är den integration som kan
   orsaka mest skada om den beter sig fel, eftersom den når låntagare direkt.
 - [x] **Filuppladdning och nedladdning av bilagor** — `MediaItemSurfaceController` är den enda platsen
