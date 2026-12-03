@@ -47,10 +47,10 @@ namespace Chalmers.ILL.Tests.Configuration
         [TestMethod]
         public void BothEnvironments_StillSeeKeysThatOnlyLiveInTheBaseFile()
         {
-            // StorageConnectionString isn't environment-specific and stays in appsettings.json -
+            // OrderListPageUrl isn't environment-specific and stays in appsettings.json -
             // proves the environment overlay doesn't shadow the base file.
-            StringAssert.Contains(Load("Development").StorageConnectionString, "devstoreaccount1");
-            StringAssert.Contains(Load("Production").StorageConnectionString, "devstoreaccount1");
+            Assert.AreEqual("/bestaellningar", Load("Development").OrderListPageUrl);
+            Assert.AreEqual("/bestaellningar", Load("Production").OrderListPageUrl);
         }
     }
 }

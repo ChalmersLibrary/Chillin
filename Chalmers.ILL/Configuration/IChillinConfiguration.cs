@@ -54,9 +54,6 @@ namespace Chalmers.ILL.Configuration
         string ChalmersIllMailSubject { get; }
         string BugFixersMailingList { get; }
 
-        // Storage
-        string StorageConnectionString { get; }
-
         // FOLIO
         string FolioApiBaseAddress { get; }
         string FolioXOkapiTenant { get; }

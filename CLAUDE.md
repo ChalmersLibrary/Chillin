@@ -117,7 +117,8 @@ aktuella läget på grenen, inte bara startpunkten för det arbete som återstå
 - **Lagring (fas 7):** Den primära `IOrderItemManager` är `FileOrderItemManager`
   (`Chalmers.ILL/OrderItems/`) — en JSON-fil per order under `IChillinConfiguration.DataPath/orders/`,
   inte EF6/SQL Server. Databasen är borttagen helt (inget `DbContext`, inga migrationer). Skriv inte
-  ny kod som förutsätter en databas.
+  ny kod som förutsätter en databas. Bilagorna ligger likaså som filer under `DataPath/media/`
+  (`FileMediaItemManager`), inte i Azure Blob Storage.
 - Datamodellen är redan ett dokumentaggregat: varje läsning hämtar hela ordern med `LogItemsList`,
   `AttachmentList` och `SierraInfo`. All sökning, statistik och bulkdata går via `IOrderItemSearcher`,
   aldrig via `DbContext`.
@@ -131,7 +132,7 @@ aktuella läget på grenen, inte bara startpunkten för det arbete som återstå
   (`/home` i App Service är en nätverksdisk med ~10 ms per filoperation). Endast en process åt
   gången kan ha indexet öppet (Lucenes `write.lock` på kopian).
 - **Isolerat läge (fas 6/10):** `Chillin:Isolated=true` slår om ett antal DI-registreringar i
-  `Bootstrapper.cs` till filbaserade fejkar (mail, media, låntagaruppslag, FOLIO) för en avskuren
+  `Bootstrapper.cs` till filbaserade fejkar (mail, låntagaruppslag, FOLIO) för en avskuren
   testserver utan riktiga integrationer. Se `IsolationGuard` och "Fastställda designbeslut" ovan.
 - `INotifier.ReportNewOrderItemUpdate` har bara `OrderItemModel`-overloaden kvar; `IContent`-overloaden
   är borttagen.

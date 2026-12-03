@@ -7,5 +7,6 @@ namespace Chalmers.ILL.Migration
         public int SampleSize { get; set; } = 25;
         public string ElasticSearchUrl { get; set; }
         public string ElasticSearchTemplatesIndex { get; set; }
+        public string StorageConnectionString { get; set; }
     }
 }

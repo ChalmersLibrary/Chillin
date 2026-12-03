@@ -53,10 +53,6 @@
          net10.0 - bumped to a version with a net-modern target. No API used here changed. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
-    <!-- WindowsAzure.Storage (legacy SDK, .NET Framework-only) replaced by Azure.Storage.Blobs
-         in BlobStorageMediaItemManager - this was fas 8, pulled forward because the old
-         package's dependency chain (Microsoft.Data.OData etc.) cannot target net10.0. -->
-    <PackageReference Include="Azure.Storage.Blobs" Version="12.24.0" />
     <!-- EWS-Api-2.0 (Exchange Web Services managed API) is .NET Framework-only and has no
          net10.0-compatible build. Graph is the confirmed production mail path (see CLAUDE.md
          designbeslut), so EWS is removed entirely here instead of migrated - this is fas 8's

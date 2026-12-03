@@ -16,6 +16,8 @@ namespace Chalmers.ILL.Migration
         public long? SearchIndexDocCount;
         public int? ExportedTemplateCount;
         public bool? ExportedChillinText;
+        public int? SourceMediaItemCount;
+        public int? ExportedMediaItemCount;
 
         public bool Success => Errors.Count == 0;
     }

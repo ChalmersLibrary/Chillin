@@ -31,7 +31,6 @@ namespace Chalmers.ILL.Tests.Configuration
         public string ChalmersIllMailSubject { get; set; }
         public string BugFixersMailingList { get; set; }
 
-        public string StorageConnectionString { get; set; }
 
         public string FolioApiBaseAddress { get; set; }
         public string FolioXOkapiTenant { get; set; }
