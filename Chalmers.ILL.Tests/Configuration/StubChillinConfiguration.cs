@@ -12,8 +12,6 @@ namespace Chalmers.ILL.Tests.Configuration
         public string DataPath { get; set; }
 
         public string BaseUrl { get; set; }
-        public string TestServer { get; set; }
-        public string LiveServer { get; set; }
         public string CronServerIpAddress { get; set; }
 
         public bool UseMicrosoftGraphMailService { get; set; }

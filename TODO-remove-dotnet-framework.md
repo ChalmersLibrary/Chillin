@@ -2354,6 +2354,17 @@ den måste bevaras när koden byter till `ForwardedHeaders`.
   — verifierade genom att tillfälligt återställa den gamla raden att testet då slår om till 301 och en
   fullt renderad body, dvs. det fångar bugg exakt som den beskrivs ovan.
 
+  **`TestServer`/`LiveServer` ersatta av `BaseUrl` 2026-12-04** (avstämt med användaren). Paret krävde
+  olika nycklar på test och live, och `TestServer` öppnade dessutom systemanropen för alla (se
+  "Cron-jobben på testservern" nedan). Nu är appens adress `BaseUrl`, som QR-koderna och
+  bilagelänkarna redan byggs från: en sidbegäran under något annat värdnamn än `BaseUrl`s (eller
+  localhost) skickas till `BaseUrl`, och med https i `BaseUrl` flyttas även http på rätt värdnamn
+  över till https, som den gamla `LiveServer`-kontrollen gjorde. Ett osatt eller platshållar-
+  `BaseUrl` skickar ingenstans. Logiken ligger i `Configuration/CanonicalHost.cs`; båda vyerna
+  anropar den. Testerna heter nu `LoginPage_UnrecognisedHost_RedirectsToBaseUrlAndStopsRendering`,
+  `LoginPage_BaseUrlHost_IsServed`, `LoginPage_HttpsBaseUrl_PlainHttpOnTheSameHost_RedirectsToHttps`
+  och `LoginPage_HttpsBaseUrl_ForwardedAsHttps_IsServed`.
+
 - [x] **Dokumentera enkelinstans som uttrycklig förutsättning**
   Ingen SignalR-backplane behövs — beslutat, appen körs på en instans. Men beroendet är osynligt i
   koden och tyst i sitt felläge, så det ska skrivas ned där någon hittar det:
@@ -2592,26 +2603,28 @@ och `Always On`.
 - [ ] **Sätt upp den isolerade App Service-instansen**
   Egen webbapp på Linux-planen. Samma byggartefakt som produktionsappen — skillnaden ska vara
   **uteslutande app settings**, aldrig en separat build eller gren.
-  App settings: `Chillin:Isolated=true`, `Chillin:DataPath=/home/data`, `BaseUrl`,
-  `testServer=<appens värdnamn>`, `showManualMailFetchingTools=true`. **Inga** Graph-, FOLIO-, PDB-
+  App settings: `Chillin:Isolated=true`, `Chillin:DataPath=/home/data`,
+  `BaseUrl=https://<appens värdnamn>/`, `showManualMailFetchingTools=true`. **Inga** Graph-, FOLIO-, PDB-
   eller ES-hemligheter — frånvaron är i sig ett räcke som uppstartskontrollen verifierar.
   `Always On` på, `HTTPS Only` på, `InvariantGlobalization` **inte** satt (ICU krävs för
   `sv-se`-sorteringen). Kudu/SSH behövs för datauppladdning till `/home/data`.
   Ingen delad deployment slot — en slot-swap mot produktionsappen skulle kunna föra över isolerat
   läge dit.
-  **Sätt `testServer` direkt vid uppsättningen** — annars slår redirect-fällan ovan till och
+  **Sätt `BaseUrl` direkt vid uppsättningen** (förr `testServer`) — annars slår redirect-fällan ovan till och
   skickar varje besökare till produktionsappen.
   Överväg IP-restriktion: instansen har ingen riktig data, men den har heller inga spärrar, och
   `PublicDataSurfaceController.GetChillinDataForSierraPatron` är `[AllowAnonymous]` med CORS `*`.
 
 - [ ] **Cron-jobben på testservern**
   `SystemSurfaceController.Update` och `SendOutAutomaticMailsThatAreDue` driver automatiska
-  statusändringar, anonymisering och automatmail — flöden som annars aldrig provas. `testServer`-
-  inställningen ovan ger redan åtkomst: `IsRequestAuthorized()` (`SystemSurfaceController.cs:157-175`)
-  släpper igenom allt när värdnamnet matchar `testServer`.
-  **Notera att det är en medveten försvagning** som är acceptabel enbart för att instansen inte rör
-  något verkligt. `testServer` får aldrig sättas till produktionens värdnamn — det skulle öppna båda
-  endpointsen för hela internet.
+  statusändringar, anonymisering och automatmail — flöden som annars aldrig provas.
+  *(Ändrat 2026-12-04.)* Tidigare släppte `IsRequestAuthorized()` igenom allt när värdnamnet matchade
+  `testServer`, dvs. vem som helst på internet som nådde testservern — acceptabelt bara så länge
+  instansen inte rörde något verkligt, och inte alls på en testserver med riktiga integrationer.
+  Värdnamnet öppnar nu ingenting. Jobben körs av localhost, av `CronServerIpAddress`, eller — bara
+  där `ShowManualMailFetchingTools` är på — av en inloggad Administrator som trycker på knapparna
+  (som var det `testServer` i praktiken användes till). Tester: `SystemJobs_*` i
+  `IsolatedModeSmokeTest`. För schemalagda körningar på testservern: sätt `CronServerIpAddress`.
 
 - [x] **Uppdatera [README.md](README.md)**
   Setup-instruktionerna beskriver fortfarande hur man laddar ner Umbraco 6.1.6, packar upp det över

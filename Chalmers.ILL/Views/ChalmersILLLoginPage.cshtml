@@ -2,14 +2,12 @@
     Layout = null;
 }
 @{
-    var isNotLocalhost = Request.Host.Host != "localhost";
-    var isNotTestServer = Request.Host.Host != Config.TestServer;
-    var isNotSecureLiveServer = !(Request.IsHttps && Request.Host.Host == Config.LiveServer);
-    if (isNotLocalhost && isNotTestServer && isNotSecureLiveServer)
+    var canonicalRedirect = Chalmers.ILL.Configuration.CanonicalHost.RedirectTarget(Context.Request, Config.BaseUrl);
+    if (canonicalRedirect != null)
     {
         // Fas 10: see ChalmersILL.cshtml for why this needs an explicit `return;` and a temporary
         // (302) redirect instead of the old Response.Redirect(url, true).
-        Response.Redirect("https://" + Config.LiveServer);
+        Response.Redirect(canonicalRedirect);
         return;
     }
 }

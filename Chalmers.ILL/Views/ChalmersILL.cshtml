@@ -9,17 +9,16 @@
 @inject Chalmers.ILL.OrderItems.IOrderItemSearcher SearchIndex
 
 @{
-    var isNotLocalhost = Request.Host.Host != "localhost";
-    var isNotTestServer = Request.Host.Host != Config.TestServer;
-    var isNotSecureLiveServer = !(Request.IsHttps && Request.Host.Host == Config.LiveServer);
-    if (isNotLocalhost && isNotTestServer && isNotSecureLiveServer)
+    // Any host other than BaseUrl's is sent there - see Configuration/CanonicalHost.cs.
+    var canonicalRedirect = Chalmers.ILL.Configuration.CanonicalHost.RedirectTarget(Context.Request, Config.BaseUrl);
+    if (canonicalRedirect != null)
     {
         // Fas 10: Response.Redirect(url, true)'s second parameter meant endResponse (abort the
         // thread) under System.Web - here it means permanent (301), and rendering carries on
         // regardless. Explicit `return;` is what actually stops the rest of the page from
         // rendering after the redirect headers are set; the redirect itself stays temporary (302)
         // since which server is "live" can change (parallel run during fas 11, new hostname, ...).
-        Response.Redirect("https://" + Config.LiveServer);
+        Response.Redirect(canonicalRedirect);
         return;
     }
 }
