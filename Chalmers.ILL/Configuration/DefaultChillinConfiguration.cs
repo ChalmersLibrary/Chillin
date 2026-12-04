@@ -47,8 +47,6 @@ namespace Chalmers.ILL.Configuration
         }
 
         public string BaseUrl => Get(nameof(BaseUrl));
-        public string TestServer => Get(nameof(TestServer));
-        public string LiveServer => Get(nameof(LiveServer));
         public string CronServerIpAddress => Get(nameof(CronServerIpAddress));
 
         public bool UseMicrosoftGraphMailService => GetBool(nameof(UseMicrosoftGraphMailService));

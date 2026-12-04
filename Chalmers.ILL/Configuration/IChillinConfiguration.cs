@@ -32,8 +32,6 @@ namespace Chalmers.ILL.Configuration
 
         // Hosts / network
         string BaseUrl { get; }
-        string TestServer { get; }
-        string LiveServer { get; }
         string CronServerIpAddress { get; }
 
         // Mail (Microsoft Graph - the active production mail path)
