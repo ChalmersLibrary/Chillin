@@ -551,18 +551,18 @@ namespace Chalmers.ILL.Tests.Controllers
         }
 
         // Fas 10, "Vyerna redirectar till produktion om värdnamnet är okänt": with an unrecognised
-        // Host header (neither localhost, testServer nor liveServer), the login page must redirect
-        // to liveServer and, just as importantly, must actually stop rendering there - Core's
+        // Host header (neither localhost nor BaseUrl's host), the login page must redirect to
+        // BaseUrl and, just as importantly, must actually stop rendering there - Core's
         // Response.Redirect does not abort execution the way System.Web's did, so without the
         // explicit `return;` fixed in ChalmersILLLoginPage.cshtml the full page would still render
-        // (and be sent) after the redirect headers.
+        // (and be sent) after the redirect headers. BaseUrl replaced TestServer/LiveServer
+        // 2026-12-04 (Configuration/CanonicalHost.cs).
         [TestMethod]
-        public async Task LoginPage_UnrecognisedHost_RedirectsToLiveServerAndStopsRendering()
+        public async Task LoginPage_UnrecognisedHost_RedirectsToBaseUrlAndStopsRendering()
         {
             using var factory = CreateFactory(new Dictionary<string, string>
             {
-                ["Chillin:TestServer"] = "test.example.com",
-                ["Chillin:LiveServer"] = "live.example.com"
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/"
             });
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
@@ -572,8 +572,134 @@ namespace Chalmers.ILL.Tests.Controllers
             var response = await client.SendAsync(request);
 
             Assert.AreEqual(HttpStatusCode.Found, response.StatusCode);
-            Assert.AreEqual("https://live.example.com/", response.Headers.Location.ToString());
+            Assert.AreEqual("https://chillin.example.com/", response.Headers.Location.ToString());
             Assert.AreEqual(string.Empty, await response.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
+        public async Task LoginPage_BaseUrlHost_IsServed()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "http://chillin.example.com/"
+            });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/ChalmersILLLoginPage");
+            request.Headers.Host = "CHILLIN.example.com";
+
+            var response = await client.SendAsync(request);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        // An https BaseUrl also moves plain http on the right host over to https, as the old
+        // LiveServer check did (it only accepted LiveServer over https).
+        [TestMethod]
+        public async Task LoginPage_HttpsBaseUrl_PlainHttpOnTheSameHost_RedirectsToHttps()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/"
+            });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/ChalmersILLLoginPage");
+            request.Headers.Host = "chillin.example.com";
+
+            var response = await client.SendAsync(request);
+
+            Assert.AreEqual(HttpStatusCode.Found, response.StatusCode);
+            Assert.AreEqual("https://chillin.example.com/", response.Headers.Location.ToString());
+        }
+
+        // Behind App Service's front-end the request reaches the app as http; X-Forwarded-Proto
+        // (folded in by Program.cs) is what makes it https, so an https BaseUrl must not loop.
+        [TestMethod]
+        public async Task LoginPage_HttpsBaseUrl_ForwardedAsHttps_IsServed()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/"
+            });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/ChalmersILLLoginPage");
+            request.Headers.Host = "chillin.example.com";
+            request.Headers.Add("X-Forwarded-Proto", "https");
+
+            var response = await client.SendAsync(request);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        // SystemSurfaceController's jobs (mail polling, automatic mails) used to run for any
+        // request whose host name was Chillin:TestServer - i.e. for anyone on the internet who
+        // reached a test server. Now the host name opens nothing: only localhost, the cron
+        // server's IP, or a logged-in Administrator where the manual buttons are shown.
+        [TestMethod]
+        public async Task SystemJobs_FromTheAppsOwnHost_Anonymous_AreDenied()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/",
+                ["Chillin:ShowManualMailFetchingTools"] = "true"
+            });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            Assert.AreEqual("Failed to send out mail.", await SendOutAutomaticMailsMessageAsync(client, "chillin.example.com"));
+        }
+
+        [TestMethod]
+        public async Task SystemJobs_ManualButtonsShown_Administrator_IsAllowed()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/",
+                ["Chillin:ShowManualMailFetchingTools"] = "true"
+            }, seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            Assert.AreNotEqual("Failed to send out mail.", await SendOutAutomaticMailsMessageAsync(client, "chillin.example.com"));
+        }
+
+        [TestMethod]
+        public async Task SystemJobs_ManualButtonsHidden_Administrator_IsDenied()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/",
+                ["Chillin:ShowManualMailFetchingTools"] = "false"
+            }, seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            Assert.AreEqual("Failed to send out mail.", await SendOutAutomaticMailsMessageAsync(client, "chillin.example.com"));
+        }
+
+        [TestMethod]
+        public async Task SystemJobs_ManualButtonsShown_NonAdministrator_IsDenied()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Chillin:BaseUrl"] = "https://chillin.example.com/",
+                ["Chillin:ShowManualMailFetchingTools"] = "true"
+            }, seedViewerAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsViewerAsync(client);
+
+            Assert.AreEqual("Failed to send out mail.", await SendOutAutomaticMailsMessageAsync(client, "chillin.example.com"));
+        }
+
+        private static async Task<string> SendOutAutomaticMailsMessageAsync(HttpClient client, string host)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/SystemSurface/SendOutAutomaticMailsThatAreDue");
+            request.Headers.Host = host;
+            var response = await client.SendAsync(request);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            var body = Newtonsoft.Json.Linq.JObject.Parse(await response.Content.ReadAsStringAsync());
+            return (string)body["Message"];
         }
 
         // Fas 10, "Konfigurera ForwardedHeaders för App Service": SystemSurfaceController's

@@ -175,18 +175,27 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             return true;
         }
 
+        // Who may run the jobs: localhost, the cron server's IP, and - only where the manual
+        // buttons are shown (ShowManualMailFetchingTools, i.e. test servers) - a logged-in
+        // Administrator pressing them. Until 2026-12-04 any request whose host name was
+        // Chillin:TestServer passed, from anywhere; that is what the buttons relied on.
         private bool IsRequestAuthorized()
         {
-            var serverName = Request.Host.Host;
-            var isLocalhost = serverName == "localhost";
-            var isTestServer = serverName == _config.TestServer;
+            var isLocalhost = Request.Host.Host == "localhost";
 
             // ForwardedHeadersMiddleware (Program.cs) already folds X-Forwarded-For into
             // Connection.RemoteIpAddress, so no manual header parsing is needed here (fas 2).
             var clientIpAddr = Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
 
             var allowedIp = _config.CronServerIpAddress;
-            var res = isLocalhost || isTestServer || (!String.IsNullOrWhiteSpace(allowedIp) && clientIpAddr == allowedIp);
+            var isCronServer = !String.IsNullOrWhiteSpace(allowedIp) && clientIpAddr == allowedIp;
+
+            var isManualRun = _config.ShowManualMailFetchingTools
+                && User?.Identity?.IsAuthenticated == true
+                && User.Claims.Any(c => c.Type == System.Security.Claims.ClaimTypes.Role
+                    && string.Equals(c.Value, Chalmers.ILL.Members.FileRoleProvider.AdministratorRole, StringComparison.OrdinalIgnoreCase));
+
+            var res = isLocalhost || isCronServer || isManualRun;
 
             if (!res)
             {

@@ -63,8 +63,9 @@ export async function startApp(label: string): Promise<RunningApp> {
 }
 
 async function startAppOnPort(label: string, port: number, existingDataPath?: string): Promise<RunningApp> {
-  // Must be "localhost": ChalmersILL.cshtml/ChalmersILLLoginPage.cshtml redirect any other host to
-  // https://<LiveServer> (see the isNotLocalhost check). 127.0.0.1 gets you a 302 to "https://xxx".
+  // Must be "localhost": ChalmersILL.cshtml/ChalmersILLLoginPage.cshtml redirect any host other than
+  // localhost and BaseUrl's to BaseUrl (Configuration/CanonicalHost.cs). 127.0.0.1 gets you a 302 to
+  // http://localhost:5000/ (Development's BaseUrl), the wrong port.
   const baseUrl = `http://localhost:${port}`;
   const dataPath = existingDataPath ?? fs.mkdtempSync(path.join(os.tmpdir(), `chillin-e2e-${label}-`));
   writeMembersFile(dataPath);

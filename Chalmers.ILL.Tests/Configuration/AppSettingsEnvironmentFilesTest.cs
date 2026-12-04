@@ -30,7 +30,6 @@ namespace Chalmers.ILL.Tests.Configuration
             var sut = Load("Development");
 
             Assert.AreEqual("http://localhost:5000/", sut.BaseUrl);
-            Assert.AreEqual("localhost", sut.TestServer);
             Assert.AreEqual("127.0.0.1", sut.CronServerIpAddress);
         }
 
@@ -40,7 +39,6 @@ namespace Chalmers.ILL.Tests.Configuration
             var sut = Load("Production");
 
             Assert.AreNotEqual("http://localhost:5000/", sut.BaseUrl);
-            Assert.AreNotEqual("localhost", sut.TestServer);
             Assert.AreNotEqual("127.0.0.1", sut.CronServerIpAddress);
         }
 
