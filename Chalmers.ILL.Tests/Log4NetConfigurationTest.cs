@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using log4net;
-using log4net.Config;
+using Chalmers.ILL.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Chalmers.ILL.Tests
@@ -11,7 +11,8 @@ namespace Chalmers.ILL.Tests
     // Umbraco's boot sequence stopped doing it. Both meant every log4net.LogManager.GetLogger(...)
     // call in the app silently wrote nowhere. This test configures log4net from the real config file
     // into an isolated repository (so it can't interfere with other tests) and proves a log line
-    // actually reaches disk.
+    // actually reaches disk - under DataPath/logs, through the same LogConfiguration call
+    // Program.cs makes, rather than inside the deployed app directory.
     [TestClass]
     public class Log4NetConfigurationTest
     {
@@ -21,22 +22,30 @@ namespace Chalmers.ILL.Tests
             var configFile = new FileInfo(FindLog4NetConfigFile());
             Assert.IsTrue(configFile.Exists, "Config/log4net.config not found at " + configFile.FullName);
 
-            var logFilePath = Path.Combine(Environment.CurrentDirectory, "App_Data", "Logs", "ChillinTraceLog.txt");
-            if (File.Exists(logFilePath))
-                File.Delete(logFilePath);
-
+            var dataPath = Path.Combine(Path.GetTempPath(), "chillin-log-test-" + Guid.NewGuid());
+            var logFilePath = Path.Combine(dataPath, "logs", "ChillinTraceLog.txt");
             var repository = LogManager.CreateRepository(Guid.NewGuid().ToString());
-            XmlConfigurator.Configure(repository, configFile);
+            try
+            {
+                LogConfiguration.Configure(repository, configFile, dataPath);
 
-            var message = "Log4NetConfigurationTest characterization message " + Guid.NewGuid();
-            var log = LogManager.GetLogger(repository.Name, typeof(Log4NetConfigurationTest));
-            log.Info(message);
+                var message = "Log4NetConfigurationTest characterization message " + Guid.NewGuid();
+                var log = LogManager.GetLogger(repository.Name, typeof(Log4NetConfigurationTest));
+                log.Info(message);
 
-            Assert.IsTrue(File.Exists(logFilePath), "Expected log4net to create a log file at " + logFilePath);
-            var contents = File.ReadAllText(logFilePath);
-            Assert.IsTrue(contents.Contains(message), "Expected the log file to contain the logged message.");
-
-            File.Delete(logFilePath);
+                Assert.IsTrue(File.Exists(logFilePath), "Expected log4net to create a log file at " + logFilePath);
+                string contents;
+                using (var stream = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                    contents = reader.ReadToEnd();
+                Assert.IsTrue(contents.Contains(message), "Expected the log file to contain the logged message.");
+            }
+            finally
+            {
+                repository.Shutdown();
+                if (Directory.Exists(dataPath))
+                    Directory.Delete(dataPath, recursive: true);
+            }
         }
 
         private static string FindLog4NetConfigFile()
