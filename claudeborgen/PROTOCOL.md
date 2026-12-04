@@ -55,7 +55,7 @@ En runner i normalläge ska vägra köra mot `FakeRunner`, och en runner i fejkl
 Skickas regelbundet (runnern: var 20:e sekund) och vid varje fasbyte. Appen visar Claude som offline
 när inget hjärtslag kommit på `OfflineAfter` (standard 60 s). `conversationId` och `phase` gäller bara
 `working`. Faserna är fritext; runnern använder: `läser in`, `implementerar`, `bygger`, `rättar bygget`,
-`pushar`, `kör tester`, `uppdaterar changelogen`.
+`pushar`, `kör tester`, `för in arbetet i test`, `tar bort ändringar`.
 
 `paused` betyder att runnern lever men inte kan använda Claude just nu, till exempel för att kontots
 kvot är slut. `phase` är då orsaken och `pausedUntil` är när runnern försöker igen. Hjärtslagen
@@ -74,7 +74,7 @@ kommer först, så att en omstartad runner tar upp det igen. Därefter kommer sa
 ```json
 [ { "id": 12, "kind": "task" | "idea", "title": "Exportknapp", "state": "waitingForClaude", "sessionId": "…" } ]
 ```
-Medan ett avbrutet arbete väntar på att revertas (`GET reverts/pending`) delas inga nya arbetsvarv
+Medan ett avbrutet arbete väntar på att tas bort (`GET reverts/pending`) delas inga nya arbetsvarv
 ut, och `claim` av ett arbete ger `409`. Ett pågående varv returneras som vanligt.
 
 En **idé** besvaras som i en chatt: runnern kör Claude utan rätt att ändra filer eller köra kommandon,
@@ -144,8 +144,10 @@ misslyckades. Inget har levererats. Samtalet markeras "behöver IT".
 ```
 
 ### `GET changelog/pending` → `200`
-Samtal som markerats klara men vars changelog-post ännu inte är committad. Runnern lägger in posten
-överst i projektets changelog-fil, committar och pushar den, och rapporterar sedan med anropet nedan.
+Samtal som markerats klara men vars arbete ännu inte förts in i `test`. Runnern slår ihop samtalets
+gren till en commit på `test`, med posten överst i projektets changelog-fil, bygger och kör testerna,
+pushar om allt är grönt, och rapporterar sedan med anropet nedan. Går det inte rapporterar den med
+`finish-failed`.
 ```json
 [ { "conversationId": 12, "date": "2026-10-21", "text": "Exportknapp på beställningslistan" } ]
 ```
@@ -156,6 +158,12 @@ Changelog-posten är committad.
 { "commit": "<sha>" }
 ```
 `409` om samtalet inte är klart.
+
+### `POST conversations/{id}/finish-failed` → `204`
+`{ "summary": "…" }`. Arbetet kunde inte föras in i `test`: det krockar med det som tillkommit där,
+eller bygget eller testerna blev röda. Inget har pushats till `test`, och samtalets gren finns kvar.
+Samtalet öppnas igen (`waitingForOwner`) och markeras "behöver IT". `409` om samtalet inte väntar på
+att föras in.
 
 ### `GET deployments/pending` → `200`
 Levererade varv med commit vars ändring ännu inte setts på snabbtestservern (senaste dygnet).
@@ -176,16 +184,18 @@ vilken commit servern är byggd från. Det fungerar oavsett läge, utom `Off`.
 `commit` är `null` om bygget inte visste sin commit. Då kan inga ändringar bekräftas som ute.
 
 ### `GET reverts/pending` → `200`
-Avbrutna arbeten vars commitar runnern ska revertera, äldsta commit först.
+Avbrutna arbeten vars gren runnern ska ta bort. `commits` (äldsta först) är det arbetet pushat; runnern
+behöver dem inte längre, eftersom inget av dem nått `test`.
 ```json
 [ { "conversationId": 12, "title": "Exportknapp", "commits": ["<sha1>", "<sha2>"] } ]
 ```
 
 ### `POST conversations/{id}/reverted` → `204`
-`{ "commit": "<sha>" }`. Ändringarna är borttagna och pushade, och arbetet tas bort.
+`{ "commit": "<sha>" }`. Grenen är borttagen och snabbtestservern driftsatt med `test` (`commit`), och
+arbetet tas bort.
 
 ### `POST conversations/{id}/revert-failed` → `204`
-`{ "summary": "…" }`. Ändringarna kunde inte tas bort och inget har pushats. Arbetet markeras "behöver IT".
+`{ "summary": "…" }`. Grenen kunde inte tas bort. Arbetet markeras "behöver IT".
 
 ### `GET cleanup` → `200`
 Samtal som tagits bort (klara med committad changelog-post, eller avbrutna) vars Claude Code-sessioner

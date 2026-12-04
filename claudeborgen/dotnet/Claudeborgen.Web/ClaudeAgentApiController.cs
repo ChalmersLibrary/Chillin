@@ -254,6 +254,14 @@ namespace Claudeborgen
             return Guarded(() => _service.MarkChangelogCommitted(id, request?.Commit));
         }
 
+        // "Klar" couldn't bring the work into test - the conversation reopens (PROTOCOL.md).
+        [HttpPost("conversations/{id:int}/finish-failed")]
+        public async Task<IActionResult> FinishFailed(int id)
+        {
+            var request = await ReadBody<RevertedRequest>();
+            return Guarded(() => _service.MarkFinishFailed(id, request?.Summary));
+        }
+
         private async Task<T> ReadBody<T>() where T : class
         {
             if (Request.ContentLength == 0)

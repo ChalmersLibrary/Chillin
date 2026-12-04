@@ -487,6 +487,36 @@ namespace Claudeborgen
             Changed(id);
         }
 
+        // "Klar" couldn't bring the work into test (DESIGN.md, "Grenar per samtal"): it conflicts with
+        // what reached test meanwhile, or the build or tests went red against it. Nothing was brought
+        // in, and the work's branch is still there. The conversation reopens - a new message gives
+        // Claude a round to fix it (the round merges test into the branch first), then "klar" again.
+        public void MarkFinishFailed(int id, string summary)
+        {
+            lock (_lock)
+            {
+                var conversation = LoadOrThrow(id);
+                if (conversation.State != ConversationState.Done || conversation.ChangelogCommit != null)
+                    throw new ClaudeborgenException("Samtalet väntar inte på att föras in.");
+                conversation.State = ConversationState.WaitingForOwner;
+                conversation.DoneAt = null;
+                conversation.DoneBy = null;
+                conversation.NeedsIt = true;
+                conversation.NeedsItReason = "Arbetet kunde inte föras in.";
+                conversation.Messages.Add(new ConversationMessage
+                {
+                    AuthorKind = MessageAuthorKind.System,
+                    Author = "System",
+                    Body = "Arbetet kunde inte föras in" + (string.IsNullOrWhiteSpace(summary) ? "." : ": " + summary.Trim()) +
+                           " Inget har förts in, och samtalet är öppet igen. Skriv ett meddelande så försöker Claude rätta det, och markera sedan klart igen.",
+                    At = _now(),
+                });
+                _store.Save(conversation);
+            }
+
+            Changed(id);
+        }
+
         // Delivered rounds whose commit isn't confirmed live on the fast test server yet (DESIGN.md,
         // "Driftsatt"). Only the last day's: an older one is never going to show up.
         public List<(int ConversationId, int Round, string Commit)> PendingDeployments()

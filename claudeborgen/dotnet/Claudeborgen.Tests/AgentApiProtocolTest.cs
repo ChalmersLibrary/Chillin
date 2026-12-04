@@ -303,6 +303,21 @@ namespace Claudeborgen.Tests
         }
 
         [TestMethod]
+        public async Task FinishFailed_ReopensTheConversation()
+        {
+            await StartAsync(ClaudeborgenMode.Agent);
+            var a = _service.Start("Ett", "a", "agneta").Id;
+            _service.Claim(a);
+            _service.Reply(a, "Klart", new[] { "c1" }, null, "s", null, null);
+            _service.MarkDone(a, "agneta", "Ett");
+
+            Assert.AreEqual(HttpStatusCode.NoContent, (await PostAsync($"/api/claude/conversations/{a}/finish-failed", new { summary = "krock" })).StatusCode);
+            Assert.IsTrue(_service.Get(a).IsOpen);
+            Assert.IsTrue(_service.Get(a).NeedsIt);
+            Assert.AreEqual(HttpStatusCode.Conflict, (await PostAsync($"/api/claude/conversations/{a}/finish-failed", new { summary = "igen" })).StatusCode);
+        }
+
+        [TestMethod]
         public async Task PausedDevelopment_NoTaskWork_AndResumingWakesALongPoll()
         {
             await StartAsync(ClaudeborgenMode.Agent);

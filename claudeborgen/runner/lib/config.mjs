@@ -7,6 +7,8 @@ import path from "node:path";
 
 export const DEFAULTS = {
   branch: "test",
+  // Each task conversation's own branch: <prefix><id> (DESIGN.md, "Grenar per samtal").
+  workBranchPrefix: "claudeborgen/",
   testGreenTag: "test-green",
   // Dollar limits are optional (null = off): they only mean something with an API key. Loops are
   // caught by the round limits below regardless of what account Claude runs on.

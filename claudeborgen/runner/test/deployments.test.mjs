@@ -63,5 +63,5 @@ test("workspace.isDeployed: same commit, or an ancestor of the deployed one", as
   assert.equal(await ws.isDeployed("newer", "live"), false);
   assert.equal(await ws.isDeployed("unknown", "live"), false);
   assert.equal(await ws.isDeployed("x", null), false);
-  assert.ok(calls.includes("fetch --quiet origin test"));
+  assert.ok(calls.includes("fetch --quiet origin"), "All branches: the deployed commit may be on a conversation's branch.");
 });
