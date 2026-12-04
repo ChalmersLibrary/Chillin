@@ -23,13 +23,17 @@ using System.IO;
 // - app.MapSignalR() - now app.MapHub<NotificationHub>(...) below.
 // Application_Start's log4net config, filter/route/view-engine registration are wired in below too.
 
+var builder = WebApplication.CreateBuilder(args);
+
 // The parameterless XmlConfigurator.Configure() discovers its config via Web.config's
 // <log4net configSource="..."> section - which Kestrel never reads (that was already
 // questionable under System.Web, since it relied on ConfigurationManager resolving against the
-// *entry* assembly's config file). Pointed at the file explicitly instead.
-log4net.Config.XmlConfigurator.Configure(new FileInfo(Path.Combine(AppContext.BaseDirectory, "Config", "log4net.config")));
-
-var builder = WebApplication.CreateBuilder(args);
+// *entry* assembly's config file). Pointed at the file explicitly instead. Done right after the
+// builder exists, because the log directory is under DataPath, which comes from configuration.
+LogConfiguration.Configure(
+    log4net.LogManager.GetRepository(typeof(Program).Assembly),
+    new FileInfo(Path.Combine(AppContext.BaseDirectory, "Config", "log4net.config")),
+    new DefaultChillinConfiguration(builder.Configuration, builder.Environment).DataPath);
 
 builder.WebHost.ConfigureKestrel(options =>
 {

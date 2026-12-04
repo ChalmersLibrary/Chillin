@@ -863,7 +863,7 @@ statusdropdownen — var alla omedelbart synliga i en webbläsare och alla osynl
     **Medvetet inte gjort:** loggfilens sökväg (`Config/log4net.config`s `App_Data/Logs/...`) flyttades
     **inte** under `DataPath` — inte del av fejklistan ovan, och log4nets `${}`-variabelsubstitution
     hade krävt en egen, oprövad ändring. Tas upp igen i fas 10 om Kudu/SSH-åtkomst till loggar kräver
-    det.
+    det. *(Gjort 2026-12-04: loggen ligger nu under `DataPath/logs`, se fas 11 "Loggning".)*
   - **Räckena.** (1) Riktiga typer konstrueras aldrig i isolerat läge — verifierat av (2).
     (2) `Isolated/IsolationGuard.cs`, en tillåtelselista över 16 söm-interface, körd både från
     `Bootstrapper.RegisterTypes` (kraschar vid fel) och från tester. Hemlighetskontrollen känner igen
@@ -3218,6 +3218,15 @@ i [TODO-remove-umbraco.md](TODO-remove-umbraco.md)) — de är fortfarande overi
   **Verifierat 2026-09-21.** `App_Data/Logs/ChillinTraceLog.txt` skapas och fylls vid körning på
   Linux, med daglig rullning (`ChillinTraceLog.txt20260917`, `...20260918` från tidigare körningar
   finns kvar bredvid den aktuella filen) - `rollingStyle=Date` fungerar som konfigurerat.
+
+  **Flyttad 2026-12-04** till `DataPath/logs/ChillinTraceLog.txt` (`/home/data/logs` på App
+  Service), bredvid ordrarna och bilagorna. `App_Data/Logs` var relativ till arbetskatalogen, dvs.
+  låg i den driftsatta appkatalogen (`/home/site/wwwroot`) som varje deploy skriver över.
+  `Config/log4net.config` anger katalogen som `%property{LogDirectory}`, som
+  `Configuration/LogConfiguration.cs` sätter från `DataPath` innan filen läses (`Program.cs`);
+  `Log4NetConfigurationTest` går samma väg. Verifierat med `dotnet run`: filen skapas under
+  `DataPath/logs`, inget nytt i `App_Data`. ASP.NET Core:s egen loggning (ramverkets fel,
+  uppstart) går som förut till stdout, dvs. App Services containerlogg.
 - [ ] **De externa integrationerna** — 🖐️ **kräver handpåläggning.** FOLIO och Graph ska vid det här
   laget vara provade mot sina testinstanser (steg 2 i testtrappan ovan); det som återstår här är att
   verifiera dem i skarp konfiguration, tillsammans med patrondata och Libris-pollning. (Bilagorna

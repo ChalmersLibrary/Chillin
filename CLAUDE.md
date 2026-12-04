@@ -100,7 +100,8 @@ aktuella läget på grenen, inte bara startpunkten för det arbete som återstå
   (`Chalmers.ILL/OrderItems/`) — en JSON-fil per order under `IChillinConfiguration.DataPath/orders/`,
   inte EF6/SQL Server. Databasen är borttagen helt (inget `DbContext`, inga migrationer). Skriv inte
   ny kod som förutsätter en databas. Bilagorna ligger likaså som filer under `DataPath/media/`
-  (`FileMediaItemManager`), inte i Azure Blob Storage.
+  (`FileMediaItemManager`), inte i Azure Blob Storage. Även log4net-loggen ligger under `DataPath`
+  (`logs/ChillinTraceLog.txt`, se `Configuration/LogConfiguration.cs`).
 - Datamodellen är redan ett dokumentaggregat: varje läsning hämtar hela ordern med `LogItemsList`,
   `AttachmentList` och `SierraInfo`. All sökning, statistik och bulkdata går via `IOrderItemSearcher`,
   aldrig via `DbContext`.
