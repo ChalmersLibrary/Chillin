@@ -48,10 +48,59 @@ test("config: environment overrides", () => {
 test("config: missing required settings or token are explained", () => {
   assert.throws(
     () => loadConfig({ configPath: "/p/claudeborgen.json", env: {}, readFile: files({ "claudeborgen.json": "{}" }) }),
-    /saknar: apiUrl, buildCommand, testCommand/);
+    /claudeborgen\.json saknar: buildCommand, testCommand\. .*\(serversFile\) saknar: apiUrl/);
   assert.throws(
     () => loadConfig({ configPath: "/p/claudeborgen.json", env: {}, readFile: files({ "claudeborgen.json": JSON.stringify({ apiUrl: "x", buildCommand: "b", testCommand: "t" }) }) }),
     /agent-tokenen/);
+});
+
+test("config: server addresses come from serversFile, outside the repo", () => {
+  const config = loadConfig({
+    configPath: "/proj/claudeborgen.json",
+    env: { CLAUDEBORGEN_TOKEN: "t" },
+    readFile: files({
+      "claudeborgen.json": JSON.stringify({ buildCommand: "b", testCommand: "t", serversFile: "/secrets/servers.json" }),
+      "/secrets/servers.json": JSON.stringify({ apiUrl: "https://app.example", testServerUrl: "https://snabb.example/" }),
+    }),
+  });
+  assert.equal(config.apiUrl, "https://app.example/");
+  assert.equal(config.testServerUrl, "https://snabb.example/");
+});
+
+test("config: the environment still overrides serversFile", () => {
+  const config = loadConfig({
+    configPath: "/proj/claudeborgen.json",
+    env: { CLAUDEBORGEN_TOKEN: "t", CLAUDEBORGEN_SERVERS_FILE: "/other/servers.json", CLAUDEBORGEN_API_URL: "https://env.example/" },
+    readFile: files({
+      "claudeborgen.json": JSON.stringify({ buildCommand: "b", testCommand: "t" }),
+      "/other/servers.json": JSON.stringify({ apiUrl: "https://file.example/", testServerUrl: "https://snabb.example/" }),
+    }),
+  });
+  assert.equal(config.apiUrl, "https://env.example/");
+  assert.equal(config.testServerUrl, "https://snabb.example/");
+});
+
+test("config: a missing serversFile is named when apiUrl is missing", () => {
+  assert.throws(
+    () => loadConfig({
+      configPath: "/p/claudeborgen.json",
+      env: { CLAUDEBORGEN_TOKEN: "t" },
+      readFile: files({ "claudeborgen.json": JSON.stringify({ buildCommand: "b", testCommand: "t", serversFile: "/secrets/servers.json" }) }),
+    }),
+    /\/secrets\/servers\.json \(serversFile\) saknar: apiUrl/);
+});
+
+test("config: serversFile may only hold addresses", () => {
+  assert.throws(
+    () => loadConfig({
+      configPath: "/p/claudeborgen.json",
+      env: { CLAUDEBORGEN_TOKEN: "t" },
+      readFile: files({
+        "claudeborgen.json": JSON.stringify({ buildCommand: "b", testCommand: "t", serversFile: "/secrets/servers.json" }),
+        "/secrets/servers.json": JSON.stringify({ apiUrl: "https://app.example/", testCommand: "true" }),
+      }),
+    }),
+    /får bara innehålla apiUrl, testServerUrl, testServerVersionUrl, inte testCommand/);
 });
 
 // --- api --------------------------------------------------------------------------------------

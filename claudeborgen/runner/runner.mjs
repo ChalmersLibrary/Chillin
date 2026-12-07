@@ -85,7 +85,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   const deployedUrl = versionUrl(config);
   const getDeployedCommit = values.fake ? async () => "fejk" : async () => fetchDeployedCommit(deployedUrl);
-  if (!values.fake && !deployedUrl) log("Ingen testServerUrl i claudeborgen.json - runnern kan inte se när ändringar är ute.");
+  if (!values.fake && !deployedUrl) log(`Ingen testServerUrl i ${config.serversFile} - runnern kan inte se när ändringar är ute.`);
 
   await heartbeat.start();
   const shutdown = () => { heartbeat.stop(); process.exit(0); };
