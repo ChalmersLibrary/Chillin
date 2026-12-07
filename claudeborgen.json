@@ -1,6 +1,4 @@
 {
-  "apiUrl": "https://SÄTT-ADRESSEN-TILL-INTEGRERAD-TEST/",
-  "testServerUrl": "https://SÄTT-ADRESSEN-TILL-SNABBTESTSERVERN/",
   "branch": "test",
   "testGreenTag": "test-green",
   "changelogFile": "Chalmers.ILL/changelog.json",

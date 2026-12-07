@@ -120,7 +120,7 @@ claudeborgen/                     hela verktyget, utan beroenden till Chillin
   runner/                         runnern (Node, inga beroenden), med tester (node --test)
   dotnet/Claudeborgen.Web/        appdelen för .NET (Razor Class Library → NuGet-paket)
   dotnet/Claudeborgen.Tests/      appdelens tester, bl.a. protokolltester mot en minimal värd
-claudeborgen.json                 Chillins inställningar för runnern
+claudeborgen.json                 Chillins inställningar för runnern (serveradresserna ligger utanför repot)
 Chalmers.ILL/ClaudeborgenHosting/ Chillins limkod: roller → åtkomst, sidskal, [AllowViewer]-konvention
 ```
 
@@ -369,7 +369,8 @@ inte får bero på modellen:
 9. `testCommand` körs och resultatet skickas med `tests`.
 
 Tidsgränser finns per Claude-anrop (`roundTimeoutMinutes`) och per kommando
-(`commandTimeoutMinutes`). Alla inställningar står i `claudeborgen.json`.
+(`commandTimeoutMinutes`). Alla inställningar står i `claudeborgen.json`, utom serveradresserna, som
+står i `~/.claudeborgen/servers.json` (se "Komma igång").
 
 **Frågor.** Claude kan inte få svar mitt i ett varv, så frågor går via samtalet:
 - *Små oklarheter:* Claude gör ett rimligt val, bygger och berättar i svaret vilket val det blev.
@@ -456,7 +457,9 @@ Svaren, commit-id:na och sidan är tydligt märkta som fejkade.
 ## Komma igång
 
 **`~/.claudeborgen/<projekt>/` på värden** håller det som hör till claudeborgen men inte får ligga i
-repot: agent-tokenen (`token`) och Azure-adressen med uppgifter (`azure-deploy-url`). Det finns en
+repot: agent-tokenen (`token`), Azure-adressen med uppgifter (`azure-deploy-url`) och
+serveradresserna (`servers.json`). Repot är publikt, och adresserna hör till en enskild
+installation, inte till projektet. Det finns en
 underkatalog per projekt, och bara projektets egen monteras skrivskyddad i dess devcontainer, på
 `/home/node/.claudeborgen`. Varje container ser alltså bara sina egna hemligheter, och sökvägarna i
 `claudeborgen.json` (`~/.claudeborgen/token` och så vidare) är desamma för alla projekt.
@@ -518,7 +521,17 @@ underkatalog per projekt, och bara projektets egen monteras skrivskyddad i dess 
 ### Riktig drift mot integrerad test
 1. App Settings på integrerad test: `Claudeborgen__Enabled=true` och
    `Claudeborgen__AgentTokenSha256=<hashen>`. Använd en annan token än snabbtestserverns.
-2. Fyll i `apiUrl` och `testServerUrl` i `claudeborgen.json`.
+2. Skriv serveradresserna på värden, i `~/.claudeborgen/chillin/servers.json`:
+   ```json
+   {
+     "apiUrl": "https://<integrerad test>/",
+     "testServerUrl": "https://<snabbtestservern>/"
+   }
+   ```
+   `apiUrl` är appen som har samtalen. `testServerUrl` blir "Prova"-länken, och runnern frågar
+   `<testServerUrl>/claudeborgen/version` när ändringen är ute. Filen får bara innehålla de här
+   nycklarna (och `testServerVersionUrl`). `CLAUDEBORGEN_API_URL`, `CLAUDEBORGEN_TEST_SERVER_URL` och
+   `CLAUDEBORGEN_SERVERS_FILE` går före den.
 3. Ändringar i `.devcontainer/devcontainer.json` på värden:
    ```jsonc
    "mounts": [

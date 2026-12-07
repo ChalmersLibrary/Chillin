@@ -1,6 +1,7 @@
 // The project's runner settings: claudeborgen.json in the project root (what to build and test,
-// which branch, where the app is), plus the agent token from a file outside the repo. Environment
-// variables override the file, so a devcontainer can point the same repo at another app.
+// which branch), plus what doesn't belong in the repo, from files outside it: the server addresses
+// (serversFile), the agent token and the Azure deploy URL. Environment variables override both, so
+// a devcontainer can point the same repo at another app.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,7 +42,13 @@ export const DEFAULTS = {
   deployGitUrlFile: null,
   deployGitBranch: "master",
   tokenFile: "~/.claudeborgen/token",
+  // Where the app and the fast test server are (DESIGN.md, "Komma igång"): a JSON file outside the
+  // repo, since the repo is public and the addresses are specific to one installation.
+  serversFile: "~/.claudeborgen/servers.json",
 };
+
+// The only keys serversFile may set - it is for addresses, not for overriding what the repo decides.
+export const SERVER_KEYS = ["apiUrl", "testServerUrl", "testServerVersionUrl"];
 
 const REQUIRED = ["apiUrl", "buildCommand", "testCommand"];
 
@@ -59,6 +66,8 @@ export function loadConfig({ configPath, env = process.env, readFile = fs.readFi
   }
 
   const config = { ...DEFAULTS, ...fromFile, projectRoot: path.dirname(file) };
+  const servers = readServers(config, { env, readFile });
+  Object.assign(config, servers.values);
   if (env.CLAUDEBORGEN_API_URL) config.apiUrl = env.CLAUDEBORGEN_API_URL;
   if (env.CLAUDEBORGEN_TOKEN_FILE) config.tokenFile = env.CLAUDEBORGEN_TOKEN_FILE;
   if (env.CLAUDEBORGEN_TEST_SERVER_URL) config.testServerUrl = env.CLAUDEBORGEN_TEST_SERVER_URL;
@@ -66,7 +75,14 @@ export function loadConfig({ configPath, env = process.env, readFile = fs.readFi
   Object.assign(config, readDeployUrl(config, { env, readFile }));
 
   const missing = REQUIRED.filter((k) => !config[k]);
-  if (missing.length) throw new Error(`${file} saknar: ${missing.join(", ")}`);
+  if (missing.length) {
+    const fromServers = missing.filter((k) => SERVER_KEYS.includes(k));
+    const fromRepo = missing.filter((k) => !SERVER_KEYS.includes(k));
+    const parts = [];
+    if (fromRepo.length) parts.push(`${file} saknar: ${fromRepo.join(", ")}`);
+    if (fromServers.length) parts.push(`${servers.path} (serversFile) saknar: ${fromServers.join(", ")}`);
+    throw new Error(parts.join(". "));
+  }
   if (!config.apiUrl.endsWith("/")) config.apiUrl += "/";
 
   const tokenPath = expandHome(config.tokenFile);
@@ -78,6 +94,28 @@ export function loadConfig({ configPath, env = process.env, readFile = fs.readFi
   if (!config.token) throw new Error(`Agent-tokenen i ${tokenPath} är tom.`);
 
   return config;
+}
+
+// The server addresses, from a file outside the repo. A missing file isn't an error here - a
+// missing apiUrl is, and says where it was looked for. Keys other than SERVER_KEYS are refused.
+export function readServers(config, { env = process.env, readFile = fs.readFileSync } = {}) {
+  const serversPath = expandHome(env.CLAUDEBORGEN_SERVERS_FILE || config.serversFile);
+  if (!serversPath) return { path: null, values: {} };
+  let text;
+  try {
+    text = readFile(serversPath, "utf8");
+  } catch {
+    return { path: serversPath, values: {} };
+  }
+  let values;
+  try {
+    values = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Kunde inte läsa ${serversPath}: ${e.message}`);
+  }
+  const unknown = Object.keys(values).filter((k) => !SERVER_KEYS.includes(k));
+  if (unknown.length) throw new Error(`${serversPath} får bara innehålla ${SERVER_KEYS.join(", ")}, inte ${unknown.join(", ")}.`);
+  return { path: serversPath, values };
 }
 
 // The Azure Local Git URL with deployment credentials, from a file outside the repo (DESIGN.md,
