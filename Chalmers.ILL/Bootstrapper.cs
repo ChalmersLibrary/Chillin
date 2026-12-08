@@ -128,7 +128,7 @@ namespace Chalmers.ILL
                 : new FolioPatronDataProvider(templateService, affiliationDataProvider, folioConnection));
 
             // Räcke 2 (fas 6, isolerat läge steg A): crash rather than run wrong, against the final
-            // registration state.
+            // registration state. (Secrets filled in while isolated only warn - see IsolationGuard.)
             var final = services.BuildServiceProvider();
             IsolationGuard.Verify(final, config);
 

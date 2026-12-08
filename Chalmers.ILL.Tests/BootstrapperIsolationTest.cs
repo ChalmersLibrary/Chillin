@@ -70,18 +70,32 @@ namespace Chalmers.ILL.Tests
         }
 
         [TestMethod]
-        public void RegisterTypes_IsolatedModeWithARealLookingSecretFilledIn_ThrowsInsteadOfRunning()
+        public void RegisterTypes_IsolatedModeWithRealSecretsFilledIn_StartsAndStillUsesOnlyFakes()
         {
-            // The scenario the guard exists for: production's App Settings (a real Graph client
-            // secret) accidentally cloned onto an app that also has Chillin:Isolated=true.
+            // Any instance may be put in isolated mode whatever it has configured (2026-12-08) -
+            // e.g. an integrated test server already filled in while it waits for its test
+            // integrations. The secrets only give a warning in the log; every seam is still a fake.
             var services = BuildServices(new Dictionary<string, string>
             {
                 ["Chillin:Isolated"] = "true",
                 ["Chillin:MicrosoftGraphClientSecret"] = "a-real-looking-secret-value",
+                ["Chillin:FolioPassword"] = "another-real-looking-value",
                 ["Chillin:DataPath"] = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "chillin-isolation-test-" + System.Guid.NewGuid())
             });
 
-            Assert.ThrowsException<System.InvalidOperationException>(() => Bootstrapper.RegisterTypes(services));
+            Bootstrapper.RegisterTypes(services);
+
+            var provider = services.BuildServiceProvider();
+            foreach (var seam in IsolationGuard.SeamInterfaces)
+            {
+                var instance = provider.GetRequiredService(seam);
+                Assert.AreEqual(typeof(IsolationGuard).Namespace, instance.GetType().Namespace,
+                    $"{seam.Name} resolved to {instance.GetType().FullName}, which isn't a Chalmers.ILL.Isolated type.");
+            }
+
+            var config = provider.GetRequiredService<Chalmers.ILL.Configuration.IChillinConfiguration>();
+            CollectionAssert.AreEquivalent(new[] { "MicrosoftGraphClientSecret", "FolioPassword" }, IsolationGuard.FilledInSecrets(config),
+                "The warning should name exactly the secrets that are filled in.");
         }
 
         [TestMethod]
@@ -98,6 +112,9 @@ namespace Chalmers.ILL.Tests
             });
 
             Bootstrapper.RegisterTypes(services);
+
+            var config = services.BuildServiceProvider().GetRequiredService<Chalmers.ILL.Configuration.IChillinConfiguration>();
+            Assert.AreEqual(0, IsolationGuard.FilledInSecrets(config).Count, "Placeholders are not secrets - no warning.");
         }
 
         [TestMethod]
