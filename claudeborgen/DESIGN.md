@@ -20,8 +20,8 @@ Avstämda med Lars. Ompröva inte utan ny avstämning.
 | Diskussion och planering | Sker **var man vill** (Teams, IRL …). Claude-integrationen är bara implementationsplaneringen, inget forum. | 2026-10-19 |
 | Placering | **Inbyggt i projektets app, där dess changelog ligger**: i Chillin på startsidan, direkt ovanför "Nytt i Chillin". Ett samtal öppnas på en egen sida. Ingen menylänk, inget på appens övriga sidor. Byggs först i Chillin och bryts sedan ut. | 2026-10-19 |
 | Värdinstans | Integrationen körs på **Chillins integrerade testserver**, och senare i produktion. Lars driver ut migreringsgrenen till integrerad test för att det ska gå. | 2026-10-19 |
-| Kanalen och testservern | Den **riktiga** kanalen (agent-API:t mot riktiga Claude) körs **aldrig** på den isolerade testservern som snabbgrenen driftsätts till. Kanalen där fel rapporteras får inte kunna slås ut av en trasig push. | 2026-10-19 |
-| Fejkad Claude | På den isolerade testservern är integrationens gränssnitt **på**, men Claude ersätts av en **fejkad Claude i processen**, på samma sätt som Chillins övriga fejkade integrationer. Agent-API:t är avstängt där. Se [Fejkad Claude](#fejkad-claude). | 2026-10-19 |
+| Kanalen och testservern | Den **riktiga** kanalen (agent-API:t mot riktiga Claude) körs **aldrig** på snabbtestservern som snabbgrenen driftsätts till. Kanalen där fel rapporteras får inte kunna slås ut av en trasig push. Det styrs av `Claudeborgen:Enabled`, inte av värdens isolerade läge: integrerad test får köra kanalen på riktigt även medan dess övriga integrationer är fejkade, och att `Enabled` aldrig sätts på snabbtestservern är den som konfigurerar den ansvarig för. Appen varnar i loggen när kanalen är öppen i isolerat läge. | 2026-10-19, ändrat 2026-12-08 |
+| Fejkad Claude | På den isolerade testservern är integrationens gränssnitt **på**, men Claude ersätts av en **fejkad Claude i processen**, på samma sätt som Chillins övriga fejkade integrationer. Agent-API:t är avstängt där. Gäller när `Claudeborgen:Enabled` inte är satt. Se [Fejkad Claude](#fejkad-claude). | 2026-10-19 |
 | Grenar | `remove-umbraco` ⊂ `remove-dotnet-framework` ⊂ `claudeborgen` → mergas in i **`test`**. Därefter tas övriga grenar bort och allt arbete sker mot `test`. Repot är `ChalmersLibrary/Chillin-fast-iter`; Lars för ändringar vidare till andra repon. | 2026-10-19 |
 | Roller | Rollerna **`ObjektSpecialist`** och **`ObjektSpecialistIT`** i appens rollsystem. Övriga inloggade är läsare; deras önskemål går via objektspecialisten och de kanaler de redan har. | 2026-10-19 |
 | Synlighet | **Ingenting är öppet.** Alla som har inloggning i appen kan se och läsa allt i integrationen; ingen annan ser något. | 2026-10-19 |
@@ -520,7 +520,8 @@ underkatalog per projekt, och bara projektets egen monteras skrivskyddad i dess 
 
 ### Riktig drift mot integrerad test
 1. App Settings på integrerad test: `Claudeborgen__Enabled=true` och
-   `Claudeborgen__AgentTokenSha256=<hashen>`. Använd en annan token än snabbtestserverns.
+   `Claudeborgen__AgentTokenSha256=<hashen>`. Använd en annan token än snabbtestserverns. Det
+   fungerar även om integrerad test fortfarande kör med `Chillin__Isolated=true`.
 2. Skriv serveradresserna på värden, i `~/.claudeborgen/chillin/servers.json`:
    ```json
    {

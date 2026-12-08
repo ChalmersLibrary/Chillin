@@ -73,10 +73,13 @@ namespace Claudeborgen
         public bool AgentApiOpen => Mode == ClaudeborgenMode.Agent || Mode == ClaudeborgenMode.FakeRunner;
         public bool IsFake => Mode == ClaudeborgenMode.InAppFake || Mode == ClaudeborgenMode.FakeRunner;
 
-        // Reads the "Claudeborgen" section. `isolated` is the host's own "fake integrations" switch:
-        // isolated always means a fake mode (InAppFake unless IsolatedMode=FakeRunner), never Agent.
-        // Outside isolated mode the integration is Off unless Enabled=true, so production doesn't
-        // grow new pages just because a deploy carried the code.
+        // Reads the "Claudeborgen" section. Enabled=true means the real channel (Agent), whether or
+        // not the host is in its own "fake integrations" mode (`isolated`) - the two are independent
+        // since 2026-12-08, so an integrated test server can run Claudeborgen for real while its
+        // other integrations are still fakes. Keeping Enabled off the fast test server is up to
+        // whoever configures it (DESIGN.md, "Kanalen och testservern"). Without Enabled, isolated
+        // means a fake mode (InAppFake unless IsolatedMode=FakeRunner), and anything else is Off,
+        // so production doesn't grow new pages just because a deploy carried the code.
         public static ClaudeborgenSettings FromConfiguration(IConfiguration configuration, bool isolated, string dataPath)
         {
             var section = configuration.GetSection(SectionName);
@@ -87,12 +90,14 @@ namespace Claudeborgen
                 CommitUrlTemplate = section["CommitUrlTemplate"],
             };
 
-            if (isolated)
+            if (section.GetValue<bool>("Enabled"))
+                settings.Mode = ClaudeborgenMode.Agent;
+            else if (isolated)
                 settings.Mode = string.Equals(section["IsolatedMode"], nameof(ClaudeborgenMode.FakeRunner), StringComparison.OrdinalIgnoreCase)
                     ? ClaudeborgenMode.FakeRunner
                     : ClaudeborgenMode.InAppFake;
             else
-                settings.Mode = section.GetValue<bool>("Enabled") ? ClaudeborgenMode.Agent : ClaudeborgenMode.Off;
+                settings.Mode = ClaudeborgenMode.Off;
 
             if (int.TryParse(section["MaxFixAttempts"], out var maxFixAttempts))
                 settings.MaxFixAttempts = maxFixAttempts;

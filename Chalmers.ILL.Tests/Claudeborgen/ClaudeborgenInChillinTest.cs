@@ -8,6 +8,8 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Chalmers.ILL.Members;
+using Claudeborgen;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Options;
@@ -444,6 +446,28 @@ namespace Chalmers.ILL.Tests.Claudeborgen
             var response = await client.SendAsync(request);
 
             Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        // An integrated test server waiting for its other integrations runs isolated, but may still
+        // run Claudeborgen for real (2026-12-08): Enabled=true opens the agent API to a real runner.
+        [TestMethod]
+        public async Task EnabledInIsolatedMode_OpensTheAgentApi_ToARealRunner()
+        {
+            var token = "integrerad-test-token";
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
+            using var factory = CreateFactory(new Dictionary<string, string>
+            {
+                ["Claudeborgen:Enabled"] = "true",
+                ["Claudeborgen:AgentTokenSha256"] = hash,
+            });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            var real = new HttpRequestMessage(HttpMethod.Get, "/api/claude/work");
+            real.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+            Assert.AreEqual(HttpStatusCode.OK, (await client.SendAsync(real)).StatusCode);
+
+            var settings = factory.Services.GetRequiredService<ClaudeborgenSettings>();
+            Assert.AreEqual(ClaudeborgenMode.Agent, settings.Mode);
         }
 
         // The fast test server can open the agent API to test the runner itself - but only for a
