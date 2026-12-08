@@ -37,9 +37,13 @@ namespace Chalmers.ILL.Isolated
             typeof(IFolioUserService),
         };
 
-        // "A real secret was cloned from production" detector, not "any value at all" - appsettings.json
-        // already uses "******"/"xxx" as explicit not-a-real-value placeholders (fas 6), so those (and
-        // null/empty) don't count as filled in.
+        // Secrets filled in while isolated only give a warning in the log, not a crash (2026-12-08,
+        // decided with the user): isolated mode never uses them - every seam above resolves to a
+        // fake - so any instance may be put in isolated mode whatever it has configured, e.g. an
+        // integrated test server already filled in while it waits for its test integrations. The
+        // real risk is who can read the instance's settings (Kudu/Local Git credentials, see
+        // claudeborgen/DESIGN.md), which the app can't see. appsettings.json uses "******"/"xxx" as
+        // not-a-real-value placeholders (fas 6), so those (and null/empty) don't count as filled in.
         private static readonly (string Name, Func<IChillinConfiguration, string> Get)[] SecretKeys =
         {
             ("MicrosoftGraphClientSecret", c => c.MicrosoftGraphClientSecret),
@@ -50,6 +54,8 @@ namespace Chalmers.ILL.Isolated
         };
 
         private static readonly string[] PlaceholderValues = { "******", "xxx" };
+
+        private static readonly log4net.ILog _log = log4net.LogManager.GetLogger(typeof(IsolationGuard));
 
         public static void Verify(IServiceProvider services, IChillinConfiguration config)
         {
@@ -77,18 +83,15 @@ namespace Chalmers.ILL.Isolated
 
             if (config.Isolated)
             {
-                var filledInSecrets = SecretKeys
-                    .Where(k => IsRealValue(k.Get(config)))
-                    .Select(k => k.Name)
-                    .ToList();
+                var filledInSecrets = FilledInSecrets(config);
 
                 if (filledInSecrets.Count > 0)
                 {
-                    throw new InvalidOperationException(
-                        "Isolerat läge är påslaget men följande hemlighetsnycklar är ifyllda med riktiga " +
-                        "värden: " + string.Join(", ", filledInSecrets) + ". Det troligaste felet är att " +
-                        "produktionens App Settings klonats till den här appen - isolerat läge ska aldrig " +
-                        "köra med riktiga hemligheter tillgängliga.");
+                    _log.Warn(
+                        "Isolerat läge är påslaget och följande hemlighetsnycklar är ifyllda: " +
+                        string.Join(", ", filledInSecrets) + ". De används inte i isolerat läge, men den " +
+                        "som kan läsa appens inställningar (t.ex. via Kudu eller Local Git-uppgifter) kan " +
+                        "läsa dem.");
                 }
             }
         }
@@ -125,6 +128,12 @@ namespace Chalmers.ILL.Isolated
                     $"Claudeborgen är i läge {settings.Mode} men FakeClaude {(inAppFakeRunning ? "körs" : "körs inte")} i appen.");
             }
         }
+
+        public static System.Collections.Generic.List<string> FilledInSecrets(IChillinConfiguration config) =>
+            SecretKeys
+                .Where(k => IsRealValue(k.Get(config)))
+                .Select(k => k.Name)
+                .ToList();
 
         private static bool IsRealValue(string value) =>
             !string.IsNullOrEmpty(value) && !PlaceholderValues.Contains(value);
