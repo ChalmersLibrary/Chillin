@@ -877,6 +877,13 @@ statusdropdownen — var alla omedelbart synliga i en webbläsare och alla osynl
     ett riktigt hemlighetsvärde ifyllt kraschar" (`BootstrapperIsolationTest`), vilket är den faktiska
     skyddsmekanismen räcke 2 ger: om produktionens App Settings klonas till en isolerad app upptäcks
     det, oavsett miljönamn.
+    *(Ändrat 2026-12-08, avstämt med användaren: ifyllda hemligheter i isolerat läge ger nu bara en
+    WARN-rad i loggen, ingen krasch. Isolerat läge använder dem aldrig, och vilken instans som helst
+    ska kunna sättas i isolerat läge oavsett inställningar, t.ex. integrerad test medan den väntar på
+    sina testintegrationer. Den verkliga risken är vem som kan läsa instansens inställningar
+    (Kudu/Local Git-uppgifter), och det kan appen inte se. Testet heter nu
+    `RegisterTypes_IsolatedModeWithRealSecretsFilledIn_StartsAndStillUsesOnlyFakes`. Kontrollen att
+    varje söm är en fejk i isolerat läge kraschar fortfarande.)*
   - **Tester tillagda:** `BootstrapperIsolationTest` (4 st — tillåtelselistan i båda riktningarna,
     nollkonfiguration i isolerat läge, riktig hemlighet kraschar, platshållare kraschar inte),
     `IncomingMailParserTest` (4 st), `Controllers/IsolatedModeSmokeTest.cs` — första
@@ -2605,7 +2612,9 @@ och `Always On`.
   **uteslutande app settings**, aldrig en separat build eller gren.
   App settings: `Chillin:Isolated=true`, `Chillin:DataPath=/home/data`,
   `BaseUrl=https://<appens värdnamn>/`, `showManualMailFetchingTools=true`. **Inga** Graph-, FOLIO-, PDB-
-  eller ES-hemligheter — frånvaron är i sig ett räcke som uppstartskontrollen verifierar.
+  eller ES-hemligheter — snabbtestserverns Local Git-/Kudu-uppgifter finns i devcontainern, och med
+  dem går appens inställningar att läsa. Uppstarten varnar i loggen om hemligheter är ifyllda i
+  isolerat läge (sedan 2026-12-08 bara en varning, ingen krasch).
   `Always On` på, `HTTPS Only` på, `InvariantGlobalization` **inte** satt (ICU krävs för
   `sv-se`-sorteringen). Kudu/SSH behövs för datauppladdning till `/home/data`.
   Ingen delad deployment slot — en slot-swap mot produktionsappen skulle kunna föra över isolerat
