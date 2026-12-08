@@ -4,6 +4,13 @@
    claude.js can swap it in once a first message has made the idea - without reloading the page. *@
 @{
     var idea = Model.Conversation;
+
+    // Someone who may not bounce ideas (CanWrite) has nothing to do in an empty box - not even the
+    // invitation to write. An idea opened by link (?idea=) is still shown to them, read-only.
+    if (idea == null && !Model.Access.CanWrite)
+    {
+        return;
+    }
 }
 <div class="panel panel-default" id="claude-idea" data-testid="claude-idea" data-idea-id="@idea?.Id" style="scroll-margin-top: 70px;">
     <div class="panel-heading">

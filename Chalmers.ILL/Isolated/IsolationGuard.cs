@@ -109,11 +109,13 @@ namespace Chalmers.ILL.Isolated
 
             var inAppFakeRunning = services.GetServices<IHostedService>().OfType<FakeClaude>().Any();
 
+            // Isolated with the real channel (Claudeborgen:Enabled=true) is allowed since 2026-12-08:
+            // an integrated test server may run Claudeborgen for real while its other integrations
+            // are still fakes. Keeping it off the fast test server is the configurer's job.
             if (config.Isolated && !settings.IsFake)
             {
-                throw new InvalidOperationException(
-                    $"Isolerat läge är påslaget men Claudeborgen är i läge {settings.Mode} - agent-API:t mot en " +
-                    "riktig runner får aldrig vara öppet på den isolerade testservern.");
+                _log.Warn($"Isolerat läge är påslaget och Claudeborgen är i läge {settings.Mode}: agent-API:t är öppet för en " +
+                    "riktig runner. Det ska bara vara så på integrerad test, aldrig på snabbtestservern.");
             }
 
             if (!config.Isolated && settings.IsFake)
