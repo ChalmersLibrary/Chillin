@@ -275,6 +275,17 @@ namespace Chalmers.ILL.Tests.Claudeborgen
             var html = await GetHtmlAsync(viewer, "/");
             StringAssert.Contains(html, "En idé alla kan se");
             Assert.IsFalse(html.Contains("claude-idea-form"));
+            // No empty idea box and no invitation to write for someone who can't.
+            Assert.IsFalse(html.Contains("data-testid=\"claude-idea\""), "The idea box shouldn't be shown to a Viewer.");
+            Assert.IsFalse(html.Contains("hur ofärdig som helst"), "The invitation to write shouldn't be shown to a Viewer.");
+            StringAssert.Contains(await GetHtmlAsync(owner, "/?idea=ny"), "hur ofärdig som helst");
+
+            // An idea opened by link is still readable.
+            var ideaId = System.Text.RegularExpressions.Regex.Match(await GetHtmlAsync(owner, "/"), "data-idea-id=\"(\\d+)\"").Groups[1].Value;
+            Assert.AreNotEqual("", ideaId, "The owner's own idea should be in the box.");
+            var opened = await GetHtmlAsync(viewer, "/?idea=" + ideaId);
+            StringAssert.Contains(opened, "data-idea-id=\"" + ideaId + "\"");
+            Assert.IsFalse(opened.Contains("claude-idea-form"));
 
             var refused = await PostFormAsync(viewer, "/ChalmersILLLoginPage", "/Claude/Idea", new Dictionary<string, string> { ["body"] = "Får inte" });
             StringAssert.Contains(refused.Headers.Location?.ToString() ?? "", "AccessDenied");
