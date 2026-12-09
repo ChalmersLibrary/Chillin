@@ -27,6 +27,7 @@ Avstämda med Lars. Ompröva inte utan ny avstämning.
 | Synlighet | **Ingenting är öppet.** Alla som har inloggning i appen kan se och läsa allt i integrationen; ingen annan ser något. | 2026-10-19 |
 | Lagring | **Filbaserad**, som resten av Chillin: en JSON-fil per samtal under `DataPath/claudeborgen/conversations/`. Ingen databas (Chillin har ingen sedan fas 7). | 2026-10-19 |
 | Changelog | **En fil i repot** (Chillin: `Chalmers.ILL/changelog.json`) med både handskrivna poster och de som runnern committar när objektspecialisten säger **klar**. Posten följer koden genom alla miljöer, och visningen sorteras efter datum oavsett vem som skrev posten. Ett klart samtal som ännu inte finns i den driftsatta filen visas med "(på väg)". På snabbtestservern committas inget, och posten visas med "(fejk)". | 2026-10-19/21 |
+| Konto | Runnern kör till att börja med på **ObjektSpecialistIT:s eget Claude-konto**, inte en API-nyckel. Arbetet är ett slags parprogrammering mellan Claude, IT-specialisten och objektspecialisten, och IT-specialisten ansvarar för all kod som kommer ut. Inga dollartak (loopar fångas av varvsgränserna) och ingen kostnadsvisning; när kvoten tar slut blir det paus. Omprövas om fler än ett fåtal personer ska kunna starta arbete. | 2026-12-09 |
 | Externa integrationer | **Inga.** Inga Teams-webhooks, ingen mail. Det som behöver uppmärksamhet visas i integrationen själv. | 2026-10-19 |
 | Tester | **Bygget före push, testerna efter.** Röda tester rättas av Claude i en ny commit inom samma samtal. När arbetet är klart krävs grönt bygge och gröna tester innan det förs in i `test`. | 2026-10-19/12-03 |
 | Grön markering | Runnern flyttar git-taggen `test-green` till den senaste commit som har gröna tester. IT mergar vidare därifrån. Sedan arbeten förs in i `test` först efter gröna tester är `test` i praktiken alltid grön, och taggen är en extra säkerhet. | 2026-10-19/12-03 |
@@ -394,8 +395,8 @@ som `opus` och `sonnet` pekar alltid på den senaste versionen. Ett fullständig
 versionen, och `opus[1m]` ger 1M-kontext. Utan inställningen används containerns standard
 (`~/.claude/settings.json`), och den följer i tysthet det senaste `/model`-valet i en interaktiv session.
 
-**Konto:** runnern kör `claude` med den inloggning som finns i devcontainern. Det är troligen
-ObjektSpecialistIT:s eget konto, eller en API-nyckel via `ANTHROPIC_API_KEY`. Med ett personligt konto
+**Konto:** runnern kör `claude` med den inloggning som finns i devcontainern: ObjektSpecialistIT:s
+eget konto (se beslutstabellen, "Konto"), eller en API-nyckel via `ANTHROPIC_API_KEY`. Med ett personligt konto
 delar runnern kvot med personens eget arbete. Kontrollera att kontots villkor tillåter obevakade
 körningar som andra personer startar.
 
