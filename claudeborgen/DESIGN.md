@@ -19,14 +19,15 @@ Avstämda med Lars. Ompröva inte utan ny avstämning.
 | Arbetssätt | Objektägaren driver en uppgift som ett **samtal med Claude**. Varje meddelande ger ett varv: implementation → push → automatisk driftsättning till testservern → Claude svarar med länk. Hela samtalet är en Claude Code-session. | 2026-10-19 |
 | Diskussion och planering | Sker **var man vill** (Teams, IRL …). Claude-integrationen är bara implementationsplaneringen, inget forum. | 2026-10-19 |
 | Placering | **Inbyggt i projektets app, där dess changelog ligger**: i Chillin på startsidan, direkt ovanför "Nytt i Chillin". Ett samtal öppnas på en egen sida. Ingen menylänk, inget på appens övriga sidor. Byggs först i Chillin och bryts sedan ut. | 2026-10-19 |
-| Värdinstans | Integrationen körs på **Chillins integrerade testserver**, och senare i produktion. Lars driver ut migreringsgrenen till integrerad test för att det ska gå. | 2026-10-19 |
-| Kanalen och testservern | Den **riktiga** kanalen (agent-API:t mot riktiga Claude) körs **aldrig** på den isolerade testservern som snabbgrenen driftsätts till. Kanalen där fel rapporteras får inte kunna slås ut av en trasig push. | 2026-10-19 |
-| Fejkad Claude | På den isolerade testservern är integrationens gränssnitt **på**, men Claude ersätts av en **fejkad Claude i processen**, på samma sätt som Chillins övriga fejkade integrationer. Agent-API:t är avstängt där. Se [Fejkad Claude](#fejkad-claude). | 2026-10-19 |
-| Grenar | `remove-umbraco` ⊂ `remove-dotnet-framework` ⊂ `claudeborgen` → mergas in i **`test`**. Därefter tas övriga grenar bort och allt arbete sker mot `test`. Repot är `ChalmersLibrary/Chillin-fast-iter`; Lars för ändringar vidare till andra repon. | 2026-10-19 |
+| Värdinstans | Integrationen körs på **ett ställe åt gången**: Chillins integrerade testserver tills den nya versionen är i produktion, därefter **bara i produktion**. Ingen spegling mellan apparna och inget växlande fram och tillbaka; utvärderas när det har körts ett tag. Vid flytten till produktion: avsluta eller avbryt öppna arbeten på integrerad test först, eller kopiera `DataPath/claudeborgen/` dit, eftersom arbetsgrenarna heter efter samtalets nummer och en ny app börjar om från 1. | 2026-10-19, ändrat 2026-12-10 |
+| Kanalen och testservern | Den **riktiga** kanalen (agent-API:t mot riktiga Claude) körs **aldrig** på snabbtestservern som snabbgrenen driftsätts till. Kanalen där fel rapporteras får inte kunna slås ut av en trasig push. Det styrs av `Claudeborgen:Enabled`, inte av värdens isolerade läge: integrerad test får köra kanalen på riktigt även medan dess övriga integrationer är fejkade, och att `Enabled` aldrig sätts på snabbtestservern är den som konfigurerar den ansvarig för. Appen varnar i loggen när kanalen är öppen i isolerat läge. | 2026-10-19, ändrat 2026-12-08 |
+| Fejkad Claude | På den isolerade testservern är integrationens gränssnitt **på**, men Claude ersätts av en **fejkad Claude i processen**, på samma sätt som Chillins övriga fejkade integrationer. Agent-API:t är avstängt där. Gäller när `Claudeborgen:Enabled` inte är satt. Se [Fejkad Claude](#fejkad-claude). | 2026-10-19 |
+| Grenar | `remove-umbraco` ⊂ `remove-dotnet-framework` ⊂ `claudeborgen` → mergas in i **`test`**. Därefter tas övriga grenar bort och allt arbete sker mot `test`. *(Gjort 2026-12-10.)* Repot är `ChalmersLibrary/Chillin-fast-iter`; Lars för ändringar vidare till andra repon. | 2026-10-19 |
 | Roller | Rollerna **`ObjektSpecialist`** och **`ObjektSpecialistIT`** i appens rollsystem. Övriga inloggade är läsare; deras önskemål går via objektspecialisten och de kanaler de redan har. | 2026-10-19 |
 | Synlighet | **Ingenting är öppet.** Alla som har inloggning i appen kan se och läsa allt i integrationen; ingen annan ser något. | 2026-10-19 |
 | Lagring | **Filbaserad**, som resten av Chillin: en JSON-fil per samtal under `DataPath/claudeborgen/conversations/`. Ingen databas (Chillin har ingen sedan fas 7). | 2026-10-19 |
 | Changelog | **En fil i repot** (Chillin: `Chalmers.ILL/changelog.json`) med både handskrivna poster och de som runnern committar när objektspecialisten säger **klar**. Posten följer koden genom alla miljöer, och visningen sorteras efter datum oavsett vem som skrev posten. Ett klart samtal som ännu inte finns i den driftsatta filen visas med "(på väg)". På snabbtestservern committas inget, och posten visas med "(fejk)". | 2026-10-19/21 |
+| Konto | Runnern kör till att börja med på **ObjektSpecialistIT:s eget Claude-konto**, inte en API-nyckel. Arbetet är ett slags parprogrammering mellan Claude, IT-specialisten och objektspecialisten, och IT-specialisten ansvarar för all kod som kommer ut. Inga dollartak (loopar fångas av varvsgränserna) och ingen kostnadsvisning; när kvoten tar slut blir det paus. Omprövas om fler än ett fåtal personer ska kunna starta arbete. | 2026-12-09 |
 | Externa integrationer | **Inga.** Inga Teams-webhooks, ingen mail. Det som behöver uppmärksamhet visas i integrationen själv. | 2026-10-19 |
 | Tester | **Bygget före push, testerna efter.** Röda tester rättas av Claude i en ny commit inom samma samtal. När arbetet är klart krävs grönt bygge och gröna tester innan det förs in i `test`. | 2026-10-19/12-03 |
 | Grön markering | Runnern flyttar git-taggen `test-green` till den senaste commit som har gröna tester. IT mergar vidare därifrån. Sedan arbeten förs in i `test` först efter gröna tester är `test` i praktiken alltid grön, och taggen är en extra säkerhet. | 2026-10-19/12-03 |
@@ -394,8 +395,8 @@ som `opus` och `sonnet` pekar alltid på den senaste versionen. Ett fullständig
 versionen, och `opus[1m]` ger 1M-kontext. Utan inställningen används containerns standard
 (`~/.claude/settings.json`), och den följer i tysthet det senaste `/model`-valet i en interaktiv session.
 
-**Konto:** runnern kör `claude` med den inloggning som finns i devcontainern. Det är troligen
-ObjektSpecialistIT:s eget konto, eller en API-nyckel via `ANTHROPIC_API_KEY`. Med ett personligt konto
+**Konto:** runnern kör `claude` med den inloggning som finns i devcontainern: ObjektSpecialistIT:s
+eget konto (se beslutstabellen, "Konto"), eller en API-nyckel via `ANTHROPIC_API_KEY`. Med ett personligt konto
 delar runnern kvot med personens eget arbete. Kontrollera att kontots villkor tillåter obevakade
 körningar som andra personer startar.
 
@@ -520,7 +521,8 @@ underkatalog per projekt, och bara projektets egen monteras skrivskyddad i dess 
 
 ### Riktig drift mot integrerad test
 1. App Settings på integrerad test: `Claudeborgen__Enabled=true` och
-   `Claudeborgen__AgentTokenSha256=<hashen>`. Använd en annan token än snabbtestserverns.
+   `Claudeborgen__AgentTokenSha256=<hashen>`. Använd en annan token än snabbtestserverns. Det
+   fungerar även om integrerad test fortfarande kör med `Chillin__Isolated=true`.
 2. Skriv serveradresserna på värden, i `~/.claudeborgen/chillin/servers.json`:
    ```json
    {

@@ -33,9 +33,10 @@ Projektet genomgår två migreringar i följd:
 
 ## Driftläge
 
-Ingenting av Umbraco-borttagningen är driftsatt. Hela arbetet ligger på grenen `remove-dotnet-framework`;
-`master` är fortfarande den driftsatta Umbraco-versionen. Backporta därför **inte** rättningar till
-`master` — allt hör hemma på migreringsgrenen. Umbraco-borttagningen och .NET Framework-borttagningen
+Ingenting av Umbraco-borttagningen är driftsatt. Hela arbetet ligger på grenen `test` (dit
+`remove-umbraco`, `remove-dotnet-framework` och `claudeborgen` slogs ihop; de grenarna togs bort
+2026-12-10); `master` är fortfarande den driftsatta Umbraco-versionen. Backporta därför **inte**
+rättningar till `master` — allt hör hemma på `test`. Umbraco-borttagningen och .NET Framework-borttagningen
 driftsätts tillsammans, efter en samlad genomtestning (fas 11).
 
 Praktisk konsekvens: fel som hittas i den här kodbasen är latenta, inte pågående driftincidenter. Beskriv
@@ -59,8 +60,7 @@ oskäligt stort.
 [claudeborgen/DESIGN.md](claudeborgen/DESIGN.md)) gäller runnerns regler i stället för stycket nedan:
 committa och pusha inte själv, utan låt runnern göra det. Den bygger före push och kör testerna efter.
 
-**Driftsätt snabbtestservern efter push** till den gren den kör (just nu `claudeborgen`, efter
-sammanslagningen `test`): `node claudeborgen/runner/deploy.mjs`. Det pushar commiten till Azure
+**Driftsätt snabbtestservern efter push** till `test`: `node claudeborgen/runner/deploy.mjs`. Det pushar commiten till Azure
 Local Git, precis som runnern gör, och vägrar commitar som inte finns på GitHub. Om kommandot
 säger att Azure-adressen saknas är devcontainern inte uppsatt för det än (se
 [claudeborgen/DESIGN.md](claudeborgen/DESIGN.md), "Komma igång"). Säg det, men låt det inte stoppa
@@ -68,7 +68,8 @@ arbetet.
 
 Committa och pusha alltid ändringar direkt när en avgränsad uppgift är klar och testerna är gröna
 (se [Testrutiner](#testrutiner)) — utan att fråga om lov varje gång. Detta gäller enbart grenen
-`remove-dotnet-framework`; pusha aldrig till `master` (se [Driftläge](#driftläge)). Skriv commit-
+`test` (och runnerns tillfälliga grenar `claudeborgen/<id>`, som bara runnern hanterar); pusha aldrig
+till `master` (se [Driftläge](#driftläge)). Skriv commit-
 meddelanden på samma sätt som befintlig historik. Om testerna inte är gröna: committa inte, utan
 rapportera felet istället.
 
