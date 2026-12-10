@@ -19,7 +19,15 @@
             return fetch(el.getAttribute("data-claude-refresh"), { credentials: "same-origin", cache: "no-store" })
                 // res.redirected: the login cookie expired and we got the login page - don't paste it in.
                 .then(function (res) { return res.ok && !res.redirected ? res.text() : null; })
-                .then(function (html) { if (html !== null) { el.innerHTML = html; } })
+                .then(function (html) {
+                    if (html !== null) {
+                        var follow = sticksToBottom(el) && isAtBottom(el);
+                        el.innerHTML = html;
+                        if (follow) {
+                            scrollToBottom(el);
+                        }
+                    }
+                })
                 .catch(function () { /* next ping or poll tries again */ });
         });
 
@@ -31,6 +39,28 @@
                 refreshAll();
             }
         });
+    }
+
+    // A chat that scrolls in its own box (data-claude-stick-bottom) follows new messages like a chat
+    // app: it opens at the bottom, and stays there as messages come in - but only for someone
+    // already at the bottom, so reading further up isn't interrupted. Your own message always
+    // takes you down.
+    function sticksToBottom(el) {
+        return el.hasAttribute("data-claude-stick-bottom");
+    }
+    function isAtBottom(el) {
+        return el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    }
+    function scrollToBottom(el) {
+        el.scrollTop = el.scrollHeight;
+    }
+    function scrollAllToBottom(root) {
+        Array.prototype.forEach.call((root || document).querySelectorAll("[data-claude-stick-bottom]"), scrollToBottom);
+    }
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () { scrollAllToBottom(); });
+    } else {
+        scrollAllToBottom();
     }
 
     // Uses the host's SignalR client (window.signalR) if it loads one; without it, the poll below
@@ -121,6 +151,11 @@
                     box.value = "";
                     box.focus();
                 }
+                // Down to the bottom, so the refresh below follows the new message in.
+                var panel = form.closest("#claude-idea");
+                if (panel) {
+                    scrollAllToBottom(panel);
+                }
                 refreshAll();
                 return;
             }
@@ -135,6 +170,7 @@
                         return postNormally();
                     }
                     old.parentNode.replaceChild(panel, old);
+                    scrollAllToBottom(panel);
                     if (history.replaceState) {
                         history.replaceState(null, "", "/?idea=" + panel.getAttribute("data-idea-id") + "#claude-idea");
                     }

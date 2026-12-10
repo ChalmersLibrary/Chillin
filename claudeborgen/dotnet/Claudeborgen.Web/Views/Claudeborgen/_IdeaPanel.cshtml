@@ -23,7 +23,9 @@
     <div class="panel-body">
         @if (idea != null)
         {
-            <div data-claude-refresh="/Claude/IdeaChat/@idea.Id">
+            @* A long chat scrolls inside its own box, so the latest message and the text box stay in
+               view. claude.js keeps it at the bottom - unless someone has scrolled up to read. *@
+            <div data-claude-refresh="/Claude/IdeaChat/@idea.Id" data-claude-stick-bottom data-testid="claude-idea-scroll" style="max-height: 60vh; overflow-y: auto; padding-right: 4px; margin-bottom: 10px;">
                 @await Html.PartialAsync("~/Views/Claudeborgen/_IdeaChat.cshtml", Model)
             </div>
         }

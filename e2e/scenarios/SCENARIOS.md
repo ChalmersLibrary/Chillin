@@ -140,6 +140,7 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | CLAUDE-002 | Ett varv följs live till gröna tester, och det klara arbetet hamnar i startsidans ändringslogg | `tests/claude.spec.ts` |
 | CLAUDE-003 | Claude frågar i stället för att gissa, och ägarens egen ändringsloggtext står kvar efter nästa varv | `tests/claude.spec.ts` |
 | CLAUDE-004 | Ett kraschat varv syns för IT, som kan pausa och återuppta utvecklingen; Viewer läser utan formulär | `tests/claude.spec.ts` |
+| CLAUDE-005 | En lång idéchatt scrollar i egen ruta och följer nya meddelanden, utan att rycka ner den som läser längre upp | `tests/claude.spec.ts` |
 
 ## Att automatisera (börja skriva här)
 

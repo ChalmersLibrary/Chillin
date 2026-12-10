@@ -70,6 +70,31 @@ test.describe("claude", () => {
     await expect(conversationState(page)).toHaveAttribute("data-state", "WaitingForOwner", ROUND);
   });
 
+  test("CLAUDE-005: a long idea chat scrolls in its own box and follows new messages, without yanking a reader down", async ({ page }) => {
+    await page.goto("/");
+    const box = page.getByTestId("claude-idea-form").locator("textarea");
+    const scroll = page.getByTestId("claude-idea-scroll");
+    const chat = page.getByTestId("claude-idea-chat");
+    const longText = (label: string) => Array.from({ length: 60 }, (_, i) => `${label} rad ${i + 1}`).join("\n");
+    const atBottom = () => scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+
+    await box.fill(longText("Första"));
+    await sendInPlace(page, () => box.press("Enter"), "First long message");
+    await expect(chat).toHaveAttribute("data-state", "WaitingForOwner", ROUND);
+    expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight), "the chat should scroll in its own box").toBe(true);
+    await expect.poll(atBottom, { message: "the chat should show its latest message" }).toBe(true);
+    await expect(box, "the text box should stay in view").toBeInViewport();
+
+    // Your own message takes you down; then reading further up is left alone when Claude answers.
+    await box.fill(longText("Andra"));
+    await sendInPlace(page, () => box.press("Enter"), "Second long message");
+    await expect.poll(atBottom, { message: "your own message should scroll the chat down" }).toBe(true);
+    await scroll.evaluate((el) => (el.scrollTop = 0));
+    await expect(chat.locator(":scope > div")).toHaveCount(4, ROUND);
+    await expect(chat).toHaveAttribute("data-state", "WaitingForOwner", ROUND);
+    expect(await scroll.evaluate((el) => el.scrollTop), "the reader scrolled up should not be yanked down").toBe(0);
+  });
+
   test("CLAUDE-002: a round is followed live, and the finished change lands in the start page changelog", async ({ page, guard }) => {
     // Typing in the changelog box and then clicking done is two posts racing: the box saves itself
     // on blur (claude.js) and the done form carries the same text. When done wins, the save meets a

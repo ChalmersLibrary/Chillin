@@ -167,6 +167,8 @@ Därför finns en lösare väg in: en **chattruta på startsidan**, "Bolla en id
   utan att kringgå behörigheter och med `Edit`, `Write`, `MultiEdit`, `NotebookEdit` och `Bash`
   avstängda.
 - **Chatten fortsätter på startsidan** och uppdateras live, med en pratbubbla – "Väntar på Claude…" medan meddelandet står i kö, "Claude tänker…" medan Claude arbetar.
+  En lång chatt scrollar i en egen ruta och står kvar längst ner när nya meddelanden kommer, så att
+  senaste svaret och skrivrutan syns – utom för den som har scrollat upp för att läsa.
   Andra pågående idéer listas under "Idéer", och alla med inloggning kan läsa dem. Alla som får skriva
   i samtal (`ObjektSpecialist`, `ObjektSpecialistIT`) kan bolla idéer.
 - **"Gå vidare och bygg detta"** (objektspecialisten) gör idén till ett vanligt arbete.
