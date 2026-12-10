@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-10",
+    "items": [
+      "Tydligare respons när Claude tänker"
+    ],
+    "conversationId": 1
+  },
+  {
     "date": "2025-09-09",
     "version": "v2.6.3",
     "items": [

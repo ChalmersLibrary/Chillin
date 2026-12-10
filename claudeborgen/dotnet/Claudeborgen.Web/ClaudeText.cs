@@ -17,6 +17,11 @@ namespace Claudeborgen
             _ => state.ToString()
         };
 
+        // What the idea chat shows while it is Claude's turn: queued behind other work, or actually
+        // thinking. Kept apart so a busy runner doesn't look like a Claude that types forever.
+        public static string Typing(ConversationState state) =>
+            state == ConversationState.ClaudeWorking ? "Claude tänker…" : "Väntar på Claude…";
+
         public static string StateLabelClass(ConversationState state) => state switch
         {
             ConversationState.WaitingForClaude => "label-info",

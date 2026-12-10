@@ -46,7 +46,7 @@ else
             <a class="list-group-item" href="@ClaudeController.IdeaUrl(c.Id)">
                 @if (c.State == ConversationState.WaitingForClaude || c.State == ConversationState.ClaudeWorking)
                 {
-                    <span class="label label-info">Claude skriver…</span>
+                    <span class="label @ClaudeText.StateLabelClass(c.State)">@ClaudeText.Typing(c.State)</span>
                 }
                 @c.Title
                 <span class="text-muted pull-right">@c.CreatedBy · @ClaudeText.Time(c.LastActivityAt)</span>
