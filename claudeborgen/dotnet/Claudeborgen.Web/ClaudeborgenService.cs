@@ -58,6 +58,13 @@ namespace Claudeborgen
         // IHubContext only exists once the app is built - wired by MapClaudeborgen.
         public void SetBroadcaster(IClaudeborgenBroadcaster broadcaster) => _broadcaster = broadcaster;
 
+        // A new conversation never gets a number the changelog already has. The changelog is shared
+        // through the repo, while each app numbers its own conversations: without this, a fresh app
+        // (a move to production, the fast test server, a test) would start over at 1, and its #1 would
+        // count as already committed and deployed - and the runner would skip its changelog entry.
+        private int NextId() =>
+            _store.NextId(ChangelogFile.Load(_settings.ChangelogPath).Where(e => e.ConversationId != null).Select(e => e.ConversationId.Value));
+
         #region Humans
 
         public Conversation Start(string title, string body, string author)
@@ -73,7 +80,7 @@ namespace Claudeborgen
                 var now = _now();
                 conversation = new Conversation
                 {
-                    Id = _store.NextId(),
+                    Id = NextId(),
                     Title = title.Trim(),
                     CreatedBy = author,
                     CreatedAt = now,
@@ -99,7 +106,7 @@ namespace Claudeborgen
                 var now = _now();
                 conversation = new Conversation
                 {
-                    Id = _store.NextId(),
+                    Id = NextId(),
                     Kind = ConversationKind.Idea,
                     Title = Shorten(body, 60),
                     CreatedBy = author,

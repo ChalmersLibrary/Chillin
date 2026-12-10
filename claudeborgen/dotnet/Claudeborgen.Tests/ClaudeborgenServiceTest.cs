@@ -549,6 +549,20 @@ namespace Claudeborgen.Tests
             StringAssert.Contains(File.ReadAllText(Path.Combine(_dataDirectory, "removed.json")), "[]");
         }
 
+        // Regression (2026-12-10, the first real "klar"): the repo's changelog had #1, and a fresh app's
+        // first conversation was #1 too - taken for already committed and deployed.
+        [TestMethod]
+        public void NewConversation_NeverGetsANumberTheChangelogAlreadyHas()
+        {
+            var changelog = Path.Combine(_dataDirectory, "changelog.json");
+            Directory.CreateDirectory(_dataDirectory);
+            File.WriteAllText(changelog, "[{\"date\":\"2026-12-10\",\"items\":[\"Pratbubbla\"],\"conversationId\":7},{\"date\":\"2025-09-09\",\"version\":\"v2.6.3\",\"items\":[\"Gammalt\"]}]");
+            _service.Settings.ChangelogPath = changelog;
+
+            Assert.AreEqual(8, _service.Start("Exportknapp", "a", "agneta").Id);
+            Assert.AreEqual(9, _service.StartIdea("En tanke", "agneta").Id);
+        }
+
         // Regression (seen on the fast test server): conversations done or cancelled with a version
         // from before removal existed stayed in the store.
         [TestMethod]

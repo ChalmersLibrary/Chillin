@@ -68,7 +68,9 @@ namespace Claudeborgen
         // Conversation numbers are never reused - "#12" in the changelog and in commit messages must
         // always mean the same conversation, even after it's been removed. A counter file, seeded
         // from what exists if it's missing.
-        public int NextId()
+        // `taken` are numbers already used elsewhere - the changelog's conversation numbers (see
+        // ClaudeborgenService.NextId) - which a new conversation must never get either.
+        public int NextId(IEnumerable<int> taken = null)
         {
             var next = 1;
             if (File.Exists(_nextIdPath) && int.TryParse(File.ReadAllText(_nextIdPath).Trim(), out var stored))
@@ -77,7 +79,7 @@ namespace Claudeborgen
             var existing = Directory.Exists(_conversationsDirectory)
                 ? Directory.GetFiles(_conversationsDirectory, "*.json").Select(p => int.TryParse(Path.GetFileNameWithoutExtension(p), out var id) ? id : 0)
                 : Enumerable.Empty<int>();
-            var highest = existing.Concat(LoadRemoved().Select(r => r.ConversationId)).DefaultIfEmpty(0).Max();
+            var highest = existing.Concat(LoadRemoved().Select(r => r.ConversationId)).Concat(taken ?? Enumerable.Empty<int>()).DefaultIfEmpty(0).Max();
             next = System.Math.Max(next, highest + 1);
 
             Directory.CreateDirectory(Path.GetDirectoryName(_nextIdPath));
