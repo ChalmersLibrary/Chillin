@@ -73,7 +73,7 @@
     });
 
     // The chat boxes (forms marked data-claude-send) post without reloading the page: the box is
-    // emptied and the live parts re-fetched, so the message and "Claude skriver…" show up in place.
+    // emptied and the live parts re-fetched, so the message and the "Väntar på Claude…" bubble show up in place.
     // A first message in the idea box makes the idea, and the box is swapped for that idea's. The
     // server answers the X-Claudeborgen-Send header with no redirect (ClaudeController); anything
     // unexpected - e.g. the login expired - falls back to an ordinary post, so nothing written is lost.
