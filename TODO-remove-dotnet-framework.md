@@ -26,8 +26,8 @@ inget drop-in-ersättning — det är en omskrivning av hela webbhosting-lagret,
 Många punkter nedan hänger ihop och går inte att göra isolerat (t.ex. går det inte att byta
 `Controller`-basklass utan att samtidigt byta hostingmodell).
 
-**Arbetsordning:** allt arbete sker på grenen `remove-dotnet-framework`, där Umbraco-borttagningen redan
-ligger (se "Driftläge" i [CLAUDE.md](CLAUDE.md) — `master` är fortfarande den driftsatta
+**Arbetsordning:** allt arbete sker på grenen `test` (tidigare `remove-dotnet-framework`, sammanslagen
+dit och borttagen 2026-12-10), där Umbraco-borttagningen redan ligger (se "Driftläge" i [CLAUDE.md](CLAUDE.md) — `master` är fortfarande den driftsatta
 Umbraco-versionen och ska inte röras). Faserna nedan är ordnade så att fas 0a och 0b är fristående och
 kan tas en i taget med grönt bygge emellan. Detsamma gäller **fas 1a**, som avsiktligt är utformad för
 att sluta i en grön kontrollpunkt. Från **fas 1b** och framåt hänger arbetet ihop och måste byggas upp
@@ -74,7 +74,7 @@ Dessa är **inte** migreringsarbete — de är befintliga fel i koden, upptäckt
 inför migreringen. Flera är regressioner från Umbraco-borttagningen.
 
 **Ingenting av detta är driftsatt.** Umbraco-borttagningen ligger i sin helhet på grenen
-`remove-dotnet-framework`; `master` är fortfarande den driftsatta Umbraco-versionen. Det finns alltså
+`test` (tidigare `remove-dotnet-framework`); `master` är fortfarande den driftsatta Umbraco-versionen. Det finns alltså
 ingen pågående driftincident här, och punkterna ska **inte** backporteras till `master` — de hör hemma
 på migreringsgrenen tillsammans med resten av arbetet.
 
