@@ -87,8 +87,10 @@ En liten ändring tar uppskattningsvis 3–10 minuter från meddelande till synl
 av tiden är driftsättningen.
 
 **Det som behöver uppmärksamhet** visas i integrationen, inte via externa kanaler: samtal där testerna
-förblir röda, varv som kraschat och varv som fastnat för att Claude gick offline mitt i dem. Det syns
-tydligt för `ObjektSpecialistIT`, i anslutning till Claudes status.
+förblir röda, varv som kraschat och varv som fastnat (Claude gick offline mitt i dem, eller de har
+pågått längre än `StuckAfter`, två timmar). Det syns tydligt för `ObjektSpecialistIT`, i anslutning
+till Claudes status, och ett varv som fastnat kan IT släppa: det avslutas som kraschat och samtalet går
+tillbaka till objektspecialisten.
 
 **Två testregler.** Varven i samtalen följer "bygget före push, testerna efter" på samtalets gren.
 Det manuella migreringsarbetet följer fortfarande `CLAUDE.md`, som säger "commit bara på gröna
@@ -354,21 +356,29 @@ inte får bero på modellen:
 3. Frågar efter arbete (`GET work`) och tar ett samtal i taget (`claim`).
 4. **Skydd mot loopar** innan Claude startas. De räknar varv, inte pengar, och gäller vilket konto
    Claude än kör på. Om något av dem slår till rapporteras varvet som kraschat:
-   - inget nytt meddelande sedan Claudes senaste svar, utom i rättningsvarv
+   - inget nytt meddelande från en människa sedan Claudes senaste svar, utom i rättningsvarv
+     (systemmeddelanden, som en krasch, räknas inte)
    - fler än `maxRoundsPerConversationPerHour` varv i samtalet den senaste timmen (standard 8)
    - fler än `maxRoundsPerHour` varv totalt den senaste timmen, över alla samtal (standard 20)
    - *valfritt*, bara meningsfullt med API-nyckel: `maxBudgetUsdPerDay` per UTC-dygn och
      `maxBudgetUsdPerRound` per varv. Båda är avstängda som standard.
+
+   Räknarna sparas i `guardsFile` (standard `~/.claudeborgen/guards.json`) och överlever en omstart.
+   Idé- och uppgiftsloopen räknar varv var för sig men delar dagens budget.
 5. Byter till samtalets gren (ny från `test`, eller den befintliga med `test` ihopslaget). En
    arbetskatalog som inte är ren rörs inte, och varvet kraschar i stället.
 6. `claude -p --output-format json --dangerously-skip-permissions --max-budget-usd <per varv>`,
    med `--resume` på samtalets session. Claude får en systemprompt om att inte committa själv och om
-   att svaret läses av objektspecialisten.
+   att svaret läses av objektspecialisten, och `git commit`/`git push` är spärrade. Efter Claude
+   kontrollerar runnern att HEAD, grenen och `origin`-grenarna inte flyttats; har de det pushas
+   ingenting, Claudes commits sparas på en lokal räddningsgren och varvet rapporteras som kraschat.
 7. Om något ändrats körs `buildCommand`. Om bygget är rött får Claude rätta det i samma session,
    högst `maxBuildFixAttempts` gånger. Förblir det rött pushas ingenting, ändringarna läggs i
    `git stash` och varvet rapporteras som kraschat.
 8. Commit `#<id>: <rubrik>`, push till samtalets gren och driftsättning därifrån, och sedan `reply`
-   med commit och länk till snabbtestservern.
+   med commit och länk till snabbtestservern. Misslyckas pushen läggs ändringarna i `git stash` i
+   stället för att ligga kvar i en commit som nästa varv kastar. Kraschrapporten säger alltid vad som
+   blev av ändringarna (pushade, i stash eller inget), eftersom Claude läser den nästa varv.
 9. `testCommand` körs och resultatet skickas med `tests`.
 
 Tidsgränser finns per Claude-anrop (`roundTimeoutMinutes`) och per kommando

@@ -80,3 +80,63 @@ test("deploy config: needs no agent token or app address - just claudeborgen.jso
   assert.equal(config.deployGitBranch, "master");
   assert.equal(config.projectRoot, "/p");
 });
+
+test("deploy.mjs: a commit counts as on GitHub only on origin's project or conversation branch, after a fetch that worked", async () => {
+  const { notOnGitHubReason } = await import("../lib/deployments.mjs");
+  const config = { branch: "test", workBranchPrefix: "claudeborgen/" };
+  const gitWith = ({ fetchCode = 0, branches = "" }) => {
+    const calls = [];
+    const git = async (...args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "fetch") return { code: fetchCode, stdout: "", output: fetchCode ? "fatal: no network" : "" };
+      return { code: 0, stdout: branches, output: "" };
+    };
+    return { git, calls };
+  };
+
+  const onTest = gitWith({ branches: "origin/test\norigin/HEAD\n" });
+  assert.equal(await notOnGitHubReason(onTest.git, "abcdef1234567", config), null);
+  assert.ok(onTest.calls[0].includes("--prune"), "Branches deleted on GitHub must not count.");
+
+  assert.equal(await notOnGitHubReason(gitWith({ branches: "origin/claudeborgen/7\n" }).git, "abcdef1234567", config), null);
+  assert.match(await notOnGitHubReason(gitWith({ branches: "" }).git, "abcdef1234567", config), /pusha dit först/);
+  assert.match(await notOnGitHubReason(gitWith({ branches: "fork/test\norigin/other\n" }).git, "abcdef1234567", config), /pusha dit först/);
+  assert.match(await notOnGitHubReason(gitWith({ fetchCode: 128, branches: "origin/test\n" }).git, "abcdef1234567", config), /git fetch/);
+});
+
+test("commitAndPush: a failed push keeps the changes in the stash instead of a commit the next round drops", async () => {
+  const { ws, calls } = workspace((args) => {
+    if (args[0] === "push" && args[1] === "origin") return { code: 1, stdout: "", output: "rejected" };
+    return { code: args[0] === "rev-parse" ? 1 : 0, stdout: "", output: "" };
+  });
+  await prepared(ws);
+
+  await assert.rejects(ws.commitAndPush("#7: X"), (e) => e.constructor.name === "RoundFailure" && /git stash/.test(e.message));
+  const after = calls.slice(calls.findIndex((c) => c.startsWith("push origin")));
+  assert.deepEqual(after.slice(1, 3), ["reset --soft HEAD~1", "stash push --include-untracked -m #7: X (push misslyckades)"]);
+  assert.ok(!calls.some((c) => c.includes("--force")), "Nothing deployed.");
+});
+
+test("outsideChanges: a commit of Claude's own is kept on a local branch and the round's branch put back", async () => {
+  let head = "aaaaaaaaaaaa";
+  const calls = [];
+  const runImpl = async (cmd, args) => {
+    calls.push(args.join(" "));
+    if (args[0] === "rev-parse" && args[1] === "--abbrev-ref") return { code: 0, stdout: "claudeborgen/7\n", output: "" };
+    if (args[0] === "rev-parse" && args[1] === "HEAD") return { code: 0, stdout: head + "\n", output: "" };
+    if (args[0] === "rev-parse") return { code: 0, stdout: "remote\n", output: "" };
+    return { code: 0, stdout: "", output: "" };
+  };
+  const ws = createWorkspace({ cwd: "/p", branch: "test", buildCommand: "b", testCommand: "t", testGreenTag: "g", commandTimeoutMinutes: 1, runImpl });
+  await ws.prepare(7);
+  const before = await ws.snapshot();
+  assert.equal(await ws.outsideChanges(before, 7), null, "Nothing moved.");
+
+  head = "bbbbbbbbbbbb";
+  const message = await ws.outsideChanges(before, 7);
+  assert.match(message, /HEAD flyttades/);
+  assert.match(message, /claudeborgen-raddning\/7-/);
+  assert.ok(calls.some((c) => /^branch -f claudeborgen-raddning\/7-\d+ bbbbbbbbbbbb$/.test(c)));
+  assert.ok(calls.includes("checkout -f claudeborgen/7"));
+  assert.ok(calls.includes("reset --hard aaaaaaaaaaaa"));
+});

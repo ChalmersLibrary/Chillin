@@ -46,3 +46,19 @@ export async function checkDeployments({ api, workspace, getDeployedCommit, log 
     }
   }
 }
+
+// deploy.mjs: is this commit on GitHub, on the project's branch or a conversation's branch? The
+// fetch must succeed (an old view of origin can't answer), --prune drops branches deleted on
+// GitHub, and only origin's own branches count. Resolves null if it is, else why not.
+export async function notOnGitHubReason(git, head, { branch, workBranchPrefix }) {
+  const fetched = await git("fetch", "--quiet", "--prune", "origin");
+  if (fetched.code !== 0) return `Kunde inte hämta från GitHub (git fetch): ${(fetched.output ?? "").trim()}`;
+
+  const listed = await git("branch", "-r", "--format=%(refname:short)", "--contains", head);
+  if (listed.code !== 0) return `Kunde inte se vilka grenar ${head.slice(0, 10)} finns på: ${(listed.output ?? "").trim()}`;
+
+  const branches = listed.stdout.split("\n").map((b) => b.trim()).filter(Boolean);
+  const accepted = branches.filter((b) => b === `origin/${branch}` || (workBranchPrefix && b.startsWith(`origin/${workBranchPrefix}`)));
+  if (accepted.length === 0) return `${head.slice(0, 10)} finns inte på origin/${branch} (eller en ${workBranchPrefix}-gren) än - pusha dit först.`;
+  return null;
+}

@@ -32,7 +32,7 @@ export function heartbeatRecorder() {
 }
 
 // builds: list of booleans, consumed one per build() call (last one repeats).
-export function fakeWorkspace({ changes = true, builds = [true], tests = true, prepareError = null } = {}) {
+export function fakeWorkspace({ changes = true, builds = [true], tests = true, prepareError = null, outside = null, pushError = null } = {}) {
   const calls = [];
   let buildIndex = 0;
   return {
@@ -46,7 +46,9 @@ export function fakeWorkspace({ changes = true, builds = [true], tests = true, p
       return { ok, summary: ok ? "Build succeeded." : "error CS1002: ; expected" };
     },
     test: async () => { calls.push({ name: "test" }); return { ok: tests, summary: tests ? "Passed!" : "Failed: 1" }; },
-    commitAndPush: async (message) => { calls.push({ name: "commitAndPush", message }); return "abc1234def"; },
+    commitAndPush: async (message) => { calls.push({ name: "commitAndPush", message }); if (pushError) throw pushError; return "abc1234def"; },
+    snapshot: async () => ({ head: "start" }),
+    outsideChanges: async () => { calls.push({ name: "outsideChanges" }); return outside; },
     stash: async (message) => { calls.push({ name: "stash", message }); },
     markGreen: async (commit) => { calls.push({ name: "markGreen", commit }); },
   };

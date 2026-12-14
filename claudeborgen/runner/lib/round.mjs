@@ -2,6 +2,8 @@
 // not depend on the model live here as code: build before push, tests after, at most N build-fix
 // attempts, nothing pushed on failure. Rounds push to the conversation's own branch; only "klar"
 // brings the work into `test`, after green tests (DESIGN.md, "Grenar per samtal").
+import fs from "node:fs";
+import path from "node:path";
 import { QuotaExhausted, RoundFailure } from "./errors.mjs";
 import { buildFixPrompt, buildPrompt, parseChangelog, parseQuestion } from "./prompt.mjs";
 
@@ -12,7 +14,10 @@ export { RoundFailure };
 export function guardRound({ conversation, round, guards, now = Date.now() }) {
   const messages = conversation.messages ?? [];
   const lastClaude = messages.map((m) => m.authorKind).lastIndexOf("claude");
-  const newInput = messages.slice(lastClaude + 1).some((m) => m.authorKind === "human" || m.authorKind === "system");
+  // Only a person's message is new input. System messages (a crash, red tests) come from the round
+  // itself; counting them let a crash start a new round of its own. A fix round after red tests is
+  // allowed separately (isFixRound).
+  const newInput = messages.slice(lastClaude + 1).some((m) => m.authorKind === "human");
   if (!newInput && !round.isFixRound)
     return "Inget nytt meddelande att svara på sedan Claudes senaste svar, så runnern startade inte Claude. Appen lämnade ut samtalet ändå - IT behöver titta på det.";
 
@@ -32,20 +37,58 @@ export function guardRound({ conversation, round, guards, now = Date.now() }) {
   return null;
 }
 
-// Per-process bookkeeping for the guards: rounds per conversation and in total, spend per UTC day.
-export function createGuards({ maxRoundsPerConversationPerHour, maxRoundsPerHour, maxBudgetUsdPerDay }) {
-  const rounds = new Map();
-  const spent = new Map();
+// What the guards count: rounds per conversation (one list per kind of loop) and spend per UTC day,
+// shared by both loops so there is one daily cap, not one per loop. Kept in a file, so a restarted
+// runner (or one restarted in a crash loop) still remembers the last hour's rounds and today's spend.
+export function createGuardStore({ file = null, readFile = fs.readFileSync, writeFile = fs.writeFileSync, mkdir = fs.mkdirSync, log = () => {} } = {}) {
+  let state = {};
+  if (file) {
+    try { state = JSON.parse(readFile(file, "utf8")) ?? {}; } catch { state = {}; }
+  }
+  state.rounds ??= {};
+  state.spent ??= {};
+  return {
+    state,
+    save() {
+      if (!file) return;
+      try {
+        mkdir(path.dirname(file), { recursive: true });
+        writeFile(file, JSON.stringify(state));
+      } catch (e) {
+        log(`Kunde inte spara runnerns räknare i ${file}: ${e.message}`);
+      }
+    },
+  };
+}
+
+export function createGuards({ maxRoundsPerConversationPerHour, maxRoundsPerHour, maxBudgetUsdPerDay, store = createGuardStore(), kind = "task" }) {
+  const hour = 60 * 60 * 1000;
   const day = (t) => new Date(t).toISOString().slice(0, 10);
+  const rounds = () => (store.state.rounds[kind] ??= {});
   return {
     maxRoundsPerConversationPerHour,
     maxRoundsPerHour,
     maxBudgetUsdPerDay,
-    roundsFor: (id) => rounds.get(id) ?? [],
-    allRounds: () => [...rounds.values()].flat(),
-    recordRound(id, now = Date.now()) { rounds.set(id, [...(rounds.get(id) ?? []), now]); },
-    spentToday: (now = Date.now()) => spent.get(day(now)) ?? 0,
-    recordCost(usd, now = Date.now()) { spent.set(day(now), (spent.get(day(now)) ?? 0) + usd); },
+    roundsFor: (id) => rounds()[id] ?? [],
+    allRounds: () => Object.values(rounds()).flat(),
+    recordRound(id, now = Date.now()) {
+      const all = rounds();
+      // Only the last hour is ever looked at.
+      for (const key of Object.keys(all)) {
+        all[key] = all[key].filter((t) => now - t < hour);
+        if (all[key].length === 0) delete all[key];
+      }
+      all[id] = [...(all[id] ?? []), now];
+      store.save();
+    },
+    spentToday: (now = Date.now()) => store.state.spent[day(now)] ?? 0,
+    recordCost(usd, now = Date.now()) {
+      if (!usd) return;
+      const spent = store.state.spent;
+      for (const d of Object.keys(spent)) if (d < day(now - 7 * 24 * hour)) delete spent[d];
+      spent[day(now)] = (spent[day(now)] ?? 0) + usd;
+      store.save();
+    },
   };
 }
 
@@ -54,6 +97,10 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
   let costUsd = 0;
   let sessionId = null;
   let round = null;
+  // What the crash report must say about the round's changes: pushed (commit), kept in the stash, or neither.
+  let commit = null;
+  let replied = false;
+  let stashed = false;
 
   try {
     await heartbeat.working(conversationId, "läser in");
@@ -70,6 +117,11 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
     }
 
     await workspace.prepare(conversationId);
+    const before = workspace.snapshot ? await workspace.snapshot() : null;
+    const checkGitUntouched = async () => {
+      const moved = before ? await workspace.outsideChanges(before, conversationId) : null;
+      if (moved) { stashed = true; throw new RoundFailure(moved); }
+    };
 
     await heartbeat.working(conversationId, "implementerar");
     let answer = await claude(buildPrompt(conversation, { resume: !!sessionId }), { sessionId });
@@ -78,8 +130,8 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
     costUsd += answer.costUsd;
     guards?.recordCost(answer.costUsd);
     sessionId = answer.sessionId ?? sessionId;
+    await checkGitUntouched();
 
-    let commit = null;
     if (await workspace.hasChanges()) {
       await heartbeat.working(conversationId, "bygger");
       let build = await workspace.build();
@@ -94,8 +146,11 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
         build = await workspace.build();
       }
 
+      await checkGitUntouched();
+
       if (!build.ok) {
         await workspace.stash(`claudeborgen #${conversationId} varv ${round.number}: bygget rött`);
+        stashed = true;
         throw new RoundFailure(
           `Bygget är rött efter ${config.maxBuildFixAttempts} rättningsförsök. Inget har pushats; ändringarna ligger i git stash.\n\n${build.summary}`);
       }
@@ -116,6 +171,7 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
       costUsd: round2(costUsd),
       durationSeconds: Math.round((Date.now() - startedAt) / 1000),
     });
+    replied = true;
     log(`#${conversationId}: ${question ? "fråga" : "svar"} skickat${commit ? `, commit ${commit.slice(0, 10)}` : ", inga ändringar"}`);
 
     if (commit) {
@@ -143,18 +199,28 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
       return { paused: true, resetAt: e.resetAt };
     }
 
-    const summary = e instanceof RoundFailure ? e.message : `Runnern avbröt varvet: ${e.message}`;
-    log(`#${conversationId}: varvet misslyckades: ${summary}`);
-
     // A half-done round's changes must not block the next one (prepare() refuses a dirty tree).
     if (!(e instanceof RoundFailure)) {
       try {
-        if (round && await workspace.hasChanges())
+        if (round && await workspace.hasChanges()) {
           await workspace.stash(`claudeborgen #${conversationId} varv ${round.number}: avbrutet`);
+          stashed = true;
+        }
       } catch (stashError) {
         log(`#${conversationId}: kunde inte stasha ändringarna: ${stashError.message}`);
       }
     }
+
+    // The app shows this to the owner and - as a system message - to Claude next round, whose
+    // resumed session otherwise thinks its changes are still in the working tree.
+    let summary = e instanceof RoundFailure ? e.message : `Runnern avbröt varvet: ${e.message}`;
+    if (commit && !replied)
+      summary += ` Commit ${commit.slice(0, 10)} hann pushas till samtalets gren men kom inte med i ett svar.`;
+    else if (stashed && !/git stash/.test(summary))
+      summary += " Inget har pushats; ändringarna ligger i git stash och finns inte i arbetskatalogen nästa varv.";
+    else if (!/pushats/.test(summary))
+      summary += " Inget har pushats.";
+    log(`#${conversationId}: varvet misslyckades: ${summary}`);
 
     // Only a claimed round can be reported as crashed (otherwise the claim itself failed, e.g.
     // 409 because Claude already works elsewhere - nothing to report).

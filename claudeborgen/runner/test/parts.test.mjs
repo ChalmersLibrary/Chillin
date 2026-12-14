@@ -143,6 +143,8 @@ test("claude: headless JSON call with budget, permissions, resume; parses the re
   assert.deepEqual(seen.args.slice(seen.args.indexOf("--output-format"), seen.args.indexOf("--output-format") + 2), ["--output-format", "json"]);
   assert.deepEqual(seen.args.slice(seen.args.indexOf("--max-budget-usd"), seen.args.indexOf("--max-budget-usd") + 2), ["--max-budget-usd", "5"]);
   assert.deepEqual(seen.args.slice(seen.args.indexOf("--resume"), seen.args.indexOf("--resume") + 2), ["--resume", "s-8"]);
+  const denied = seen.args[seen.args.indexOf("--disallowedTools") + 1].split(",");
+  for (const rule of ["Bash(git commit:*)", "Bash(git push:*)"]) assert.ok(denied.includes(rule), rule);
 });
 
 test("claude: error result, garbage output and timeout all throw", async () => {

@@ -13,10 +13,10 @@
 import { parseArgs } from "node:util";
 import { createApi } from "./lib/api.mjs";
 import { createClaude } from "./lib/claude.mjs";
-import { loadConfig } from "./lib/config.mjs";
+import { expandHome, loadConfig } from "./lib/config.mjs";
 import { createFakes } from "./lib/fake.mjs";
 import { Heartbeat } from "./lib/heartbeat.mjs";
-import { createGuards, finishDoneWork, revertCancelledWork, runIdeaRound, runRound } from "./lib/round.mjs";
+import { createGuardStore, createGuards, finishDoneWork, revertCancelledWork, runIdeaRound, runRound } from "./lib/round.mjs";
 import { checkDeployments, fetchDeployedCommit, versionUrl } from "./lib/deployments.mjs";
 import { waitForWork } from "./lib/poll.mjs";
 import { claudeConfigDir, cleanupSessions } from "./lib/sessions.mjs";
@@ -65,7 +65,8 @@ export async function main(argv = process.argv.slice(2)) {
     throw new Error(`Appen är i läge ${info.mode}. En riktig runner kör bara mot läge Agent${info.mode === "FakeRunner" ? " (kör med --fake mot snabbtestservern)" : ""}.`);
 
   const heartbeat = new Heartbeat({ api, intervalSeconds: config.heartbeatSeconds, log });
-  const guards = createGuards(config);
+  const guardStore = createGuardStore({ file: values.fake ? null : expandHome(config.guardsFile), log });
+  const guards = createGuards({ ...config, store: guardStore, kind: "task" });
 
   let claude, workspace, onRound;
   if (values.fake) {
@@ -110,6 +111,8 @@ export async function main(argv = process.argv.slice(2)) {
     maxRoundsPerConversationPerHour: config.maxIdeaRepliesPerConversationPerHour,
     maxRoundsPerHour: config.maxIdeaRepliesPerHour,
     maxBudgetUsdPerDay: config.maxBudgetUsdPerDay,
+    store: guardStore,
+    kind: "idea",
   });
   const ideaLoop = async () => {
     for (;;) {

@@ -10,6 +10,10 @@ import { IDEA_SYSTEM_PROMPT, SYSTEM_PROMPT } from "./prompt.mjs";
 // approval is refused too in -p mode.
 export const IDEA_DISALLOWED_TOOLS = "Edit,Write,MultiEdit,NotebookEdit,Bash";
 
+// A work round may do anything but commit and push: the runner does that, after a green build. A
+// pattern is easy to get around, so round.mjs also checks afterwards that git hasn't moved.
+export const TASK_DISALLOWED_TOOLS = "Bash(git commit:*),Bash(git push:*)";
+
 // `model`/`fallbackModel` (claudeborgen.json) are passed as --model/--fallback-model when set; without
 // them Claude Code uses whatever default the container's own settings say, which then silently
 // follows the last interactive /model choice - so projects should set them.
@@ -19,7 +23,7 @@ export function createClaude({ command = "claude", cwd, maxBudgetUsd, timeoutMin
     if (mode === "idea")
       args.push("--disallowedTools", IDEA_DISALLOWED_TOOLS, "--append-system-prompt", IDEA_SYSTEM_PROMPT);
     else
-      args.push("--dangerously-skip-permissions", "--append-system-prompt", SYSTEM_PROMPT);
+      args.push("--dangerously-skip-permissions", "--disallowedTools", TASK_DISALLOWED_TOOLS, "--append-system-prompt", SYSTEM_PROMPT);
     if (maxBudgetUsd) args.push("--max-budget-usd", String(maxBudgetUsd));
     if (model) args.push("--model", model);
     if (fallbackModel) args.push("--fallback-model", fallbackModel);

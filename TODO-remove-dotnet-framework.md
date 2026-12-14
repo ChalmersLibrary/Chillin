@@ -2977,20 +2977,30 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 
 ### Claudeborgen
 
-- [ ] **Misslyckad push tappar rundans arbete** — `runner/lib/workspace.mjs:110-111`,
+- [x] **Misslyckad push tappar rundans arbete** — `runner/lib/workspace.mjs:110-111`,
   `round.mjs:104-109,150-157`: nästa `prepare` kör `checkout -B` och kastar commiten; misslyckas svaret
   efter push rapporteras felaktigt "Inget har pushats" och commiten registreras aldrig.
-- [ ] **Inget i koden hindrar Claude från att själv committa/pusha** — spara HEAD och gren före
+  Gjort 2026-12-14: misslyckad push → `reset --soft` + stash; kraschrapporten säger alltid vad som blev av
+  ändringarna (pushad commit, stash eller inget), och appen lägger inte längre till "Inget har pushats".
+- [x] **Inget i koden hindrar Claude från att själv committa/pusha** — spara HEAD och gren före
   rundan och underkänn den om de flyttats (eller om `origin/test` rört sig).
-- [ ] **Loopskydden** — systemmeddelanden räknas som ny input (`round.mjs:15`), räknarna finns bara i
+  Gjort 2026-12-14: `git commit`/`git push` spärrade i `--disallowedTools`, och `snapshot`/`outsideChanges`
+  underkänner varvet om HEAD, grenen eller origin-grenarna flyttats (commits sparas på en lokal räddningsgren).
+- [x] **Loopskydden** — systemmeddelanden räknas som ny input (`round.mjs:15`), räknarna finns bara i
   minnet, och idé- och uppgiftsloopen har varsin budgeträknare (dubbla dagstaket).
-- [ ] **Återupptagen session vet inte att arbetet stashats** — `round.mjs:134,153`.
+  Gjort 2026-12-14: bara mänskliga meddelanden är ny input; räknarna sparas i `guardsFile`; en gemensam dagsbudget.
+- [x] **Återupptagen session vet inte att arbetet stashats** — `round.mjs:134,153`.
+  Gjort 2026-12-14: kraschrapporten (systemmeddelande, som Claude läser nästa varv) säger att ändringarna ligger
+  i git stash och inte finns i arbetskatalogen.
 - [ ] **Claim saknar runner-id och typkontroll** — `ClaudeborgenService.cs:706-717`.
-- [ ] **Samtal som fastnat i ClaudeWorking går inte att stänga** — IT-åtgärd "släpp" saknas.
-- [ ] **`ReportCrash` tappar ett mänskligt meddelande** — `ClaudeborgenService.cs:872`; gör samma
+- [x] **Samtal som fastnat i ClaudeWorking går inte att stänga** — IT-åtgärd "släpp" saknas.
+  Gjort 2026-12-14: `ReleaseStuck` ("Släpp" i Behöver IT) när Claude är offline eller varvet pågått över `StuckAfter`.
+- [x] **`ReportCrash` tappar ett mänskligt meddelande** — `ClaudeborgenService.cs:872`; gör samma
   `HumanMessageAfter`-kontroll som `Reply`.
-- [ ] **`deploy.mjs`:s GitHub-kontroll** — ignorerar fel från `git fetch`, saknar `--prune` och godtar
+  Gjort 2026-12-14.
+- [x] **`deploy.mjs`:s GitHub-kontroll** — ignorerar fel från `git fetch`, saknar `--prune` och godtar
   alla fjärrgrenar.
+  Gjort 2026-12-14: `notOnGitHubReason` (fetch måste lyckas, `--prune`, bara origin/test och samtalsgrenar).
 
 ### Frontend, städning och dokumentation
 

@@ -176,6 +176,20 @@ namespace Claudeborgen
             return Redirect("/");
         }
 
+        // A round that will never finish (DESIGN.md, "Behöver IT") - ObjektSpecialistIT only.
+        [HttpPost("ReleaseStuck/{id:int}")]
+        [ValidateAntiForgeryToken]
+        public IActionResult ReleaseStuck(int id)
+        {
+            if (IsOff) return NotFound();
+            if (!Access.IsIt) return Forbid();
+            return Attempt(() =>
+            {
+                _service.ReleaseStuck(id, Author);
+                return Redirect("/");
+            }, () => Redirect("/"));
+        }
+
         // A link to a conversation that has been removed since the page was drawn - typically the
         // changelog's link right after "klar", which lives only until the runner has committed the
         // entry (seconds). Back to the start page with what happened, rather than a bare 404.

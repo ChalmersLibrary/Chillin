@@ -63,6 +63,10 @@ namespace Claudeborgen
         // No heartbeat for this long = Claude shown as offline.
         public TimeSpan OfflineAfter { get; set; } = TimeSpan.FromSeconds(60);
 
+        // A round that has gone on this long is taken to be stuck (a runner restarted mid-round never
+        // comes back to it): IT can release it. Well above the runner's own round and command timeouts.
+        public TimeSpan StuckAfter { get; set; } = TimeSpan.FromHours(2);
+
         // An idea nobody has touched for this long is removed (DESIGN.md, "Idéer").
         public TimeSpan IdeaRetention { get; set; } = TimeSpan.FromDays(14);
 
