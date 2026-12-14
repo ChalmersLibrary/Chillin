@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import { expect, test } from "../fixtures";
 import { OrderListPage } from "../pages/OrderListPage";
 import { createOrderThroughMail } from "../pages/StartPage";
@@ -22,7 +23,7 @@ test.describe("api, circulation", () => {
     const nodeId = await row.nodeId();
     await row.close();
 
-    const response = await page.request.post(`/BookCirculationSurface/Loaned?nodeId=${nodeId}`);
+    const response = await page.request.post(`/BookCirculationSurface/Loaned?nodeId=${nodeId}`, { headers: await tokenHeader(page) });
     expect(response.ok()).toBeTruthy();
     expect((await response.json()).Success).toBeTruthy();
 
@@ -43,7 +44,7 @@ test.describe("api, circulation", () => {
     const nodeId = await row.nodeId();
     await row.close();
 
-    const response = await page.request.post(`/BookCirculationSurface/Returned?nodeId=${nodeId}`);
+    const response = await page.request.post(`/BookCirculationSurface/Returned?nodeId=${nodeId}`, { headers: await tokenHeader(page) });
     expect(response.ok()).toBeTruthy();
     expect((await response.json()).Success).toBeTruthy();
 
@@ -52,7 +53,7 @@ test.describe("api, circulation", () => {
   });
 
   test("API-003: an unknown order number is answered, not crashed on", async ({ page }) => {
-    const response = await page.request.post("/BookCirculationSurface/Loaned?nodeId=999999");
+    const response = await page.request.post("/BookCirculationSurface/Loaned?nodeId=999999", { headers: await tokenHeader(page) });
     expect(response.status(), "the endpoint should answer rather than fall over").toBe(200);
     const body = await response.json();
     expect(body.Success).toBeFalsy();

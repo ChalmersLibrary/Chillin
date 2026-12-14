@@ -83,7 +83,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                 _throttle.Failed(address, model.Login);
                 return Redirect(LoginPageUrl + "?error=invalid-member");
             }
-            _throttle.Succeeded(model.Login);
+            _throttle.Succeeded(address, model.Login);
 
             var roles = _getRolesForUser(model.Login).ToList();
             await _signIn(HttpContext, model.Login, roles);

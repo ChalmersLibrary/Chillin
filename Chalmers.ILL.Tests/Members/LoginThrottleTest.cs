@@ -12,17 +12,18 @@ namespace Chalmers.ILL.Tests.Members
         private LoginThrottle NewThrottle() => new LoginThrottle(() => _now);
 
         [TestMethod]
-        public void OneLoginName_IsStoppedAfterTheLimit_FromAnyAddress()
+        public void ANameFromOneAddress_IsStoppedAfterTheLimit_ButNotFromAnotherAddress()
         {
             var throttle = NewThrottle();
-            for (var i = 0; i < LoginThrottle.MaxPerLogin; i++)
+            for (var i = 0; i < LoginThrottle.MaxPerLoginAndAddress; i++)
             {
-                Assert.IsFalse(throttle.IsBlocked("10.0.0." + i, "alice"));
-                throttle.Failed("10.0.0." + i, "alice");
+                Assert.IsFalse(throttle.IsBlocked("10.0.0.1", "alice"));
+                throttle.Failed("10.0.0.1", "alice");
             }
 
-            Assert.IsTrue(throttle.IsBlocked("10.0.0.99", "ALICE "), "case and spaces don't make another name");
-            Assert.IsFalse(throttle.IsBlocked("10.0.0.99", "bob"));
+            Assert.IsTrue(throttle.IsBlocked("10.0.0.1", "ALICE "), "case and spaces don't make another name");
+            Assert.IsFalse(throttle.IsBlocked("10.0.0.2", "alice"), "the real alice, elsewhere, still gets in");
+            Assert.IsFalse(throttle.IsBlocked("10.0.0.1", "bob"));
         }
 
         [TestMethod]
@@ -40,7 +41,7 @@ namespace Chalmers.ILL.Tests.Members
         public void TheCountRunsOutAfterTheWindow()
         {
             var throttle = NewThrottle();
-            for (var i = 0; i < LoginThrottle.MaxPerLogin; i++)
+            for (var i = 0; i < LoginThrottle.MaxPerLoginAndAddress; i++)
                 throttle.Failed("10.0.0.1", "alice");
             Assert.IsTrue(throttle.IsBlocked("10.0.0.1", "alice"));
 
@@ -53,13 +54,26 @@ namespace Chalmers.ILL.Tests.Members
         public void ASuccessfulLogin_ClearsItsOwnCount()
         {
             var throttle = NewThrottle();
-            for (var i = 0; i < LoginThrottle.MaxPerLogin - 1; i++)
+            for (var i = 0; i < LoginThrottle.MaxPerLoginAndAddress - 1; i++)
                 throttle.Failed("10.0.0.1", "alice");
 
-            throttle.Succeeded("alice");
+            throttle.Succeeded("10.0.0.1", "alice");
             throttle.Failed("10.0.0.1", "alice");
 
             Assert.IsFalse(throttle.IsBlocked("10.0.0.1", "alice"));
+        }
+
+        [TestMethod]
+        public void ManyDifferentNames_DoNotGrowItPastTheCap()
+        {
+            var throttle = NewThrottle();
+            for (var i = 0; i < LoginThrottle.MaxKeys * 2; i++)
+            {
+                throttle.Failed("10.0." + (i / 50) + ".1", "name" + i);
+                _now = _now.AddMilliseconds(1);
+            }
+
+            Assert.IsTrue(throttle.KeyCount <= LoginThrottle.MaxKeys, $"kept {throttle.KeyCount} keys");
         }
     }
 }

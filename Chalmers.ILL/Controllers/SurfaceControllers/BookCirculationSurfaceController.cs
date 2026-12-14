@@ -5,9 +5,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Chalmers.ILL.Controllers.SurfaceControllers
 {
-    // Called from the circulation scans, outside Chillin's pages, so without the antiforgery token.
-    // The auth cookie is SameSite=Lax, so other sites still can't post here as a logged-in user.
-    [IgnoreAntiforgeryToken]
     public class BookCirculationSurfaceController : Controller
     {
         public static int BOOK_RETURNED_FROM_BORROWER_EVENT_TYPE { get { return 23; } }

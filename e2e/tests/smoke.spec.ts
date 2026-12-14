@@ -36,6 +36,18 @@ test.describe("smoke, second test in the same worker (warm app)", () => {
   });
 });
 
+test.describe("smoke, feedback", () => {
+  test("SMOKE-007: the feedback button opens a form to write in", async ({ page }) => {
+    await page.goto("/bestaellningar/", { waitUntil: "load" });
+    await page.locator("#send-feedback-button").click();
+
+    const popover = page.locator(".popover");
+    await expect(popover).toContainText("Lämna feedback");
+    await expect(popover.locator("#feedback-text")).toBeVisible();
+    await expect(popover.getByRole("button", { name: "Skicka" })).toBeVisible();
+  });
+});
+
 test.describe("smoke, anonymous", () => {
   test.use({ role: "anonymous" });
 

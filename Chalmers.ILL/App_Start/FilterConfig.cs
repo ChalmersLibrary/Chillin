@@ -24,8 +24,7 @@ namespace Chalmers.ILL
         // antiforgery token - forms through @Html.AntiForgeryToken(), jQuery calls through the
         // RequestVerificationToken header set in _AntiforgeryAjax.cshtml. GETs are not checked,
         // so actions that change something must not be GETs. Opted out with [IgnoreAntiforgeryToken]:
-        // calls that come from outside a page (cron, the Claudeborgen agent API, the circulation
-        // scans) and the error page.
+        // calls that come from outside a page (cron, the Claudeborgen agent API) and the error page.
         public static void RegisterGlobalFilters(MvcOptions options)
         {
             options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
