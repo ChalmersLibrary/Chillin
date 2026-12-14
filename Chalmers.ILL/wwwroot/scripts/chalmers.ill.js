@@ -614,6 +614,19 @@ function setCounterOrHide(elem, count) {
     elem.parent().toggleClass("hidden", count == 0);
 }
 
+// "2030-01-02T10:00:00(.1234567)" (System.Text.Json, the server's local time) -> .NET DateTime.Ticks
+// as a string, exactly as the list page renders it. Read from the text, not through Date, so the
+// browser's own time zone plays no part. Null if the value can't be read.
+function dotNetTicks(isoDate) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?/.exec(isoDate || "");
+    if (!m) {
+        return null;
+    }
+    var ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    var fraction = BigInt(((m[7] || "") + "0000000").substr(0, 7));
+    return ((BigInt(ms) + BigInt(62135596800000)) * BigInt(10000) + fraction).toString();
+}
+
 // Load OrderItem Summary (first row in list)
 function loadOrderItemSummary(id)
 {
@@ -622,19 +635,13 @@ function loadOrderItemSummary(id)
             // Move this somewhere else...
             var purchaseLibraries = ['HB', 'ACE'];
 
-            // Update follow up date.
-            // TODO: Fix culture sensitive date string creation.
-            // json.FollowUpDate used to arrive as the old ASP.NET AJAX "/Date(ticks)/" wire format
-            // (Web API's pre-System.Text.Json default). OrderItemSurfaceController.GetOrderItem's
-            // plain Json(orderItem) now serializes DateTime as a normal ISO-8601 string instead, so
-            // the old regex always returned null and this threw "Cannot read properties of null
-            // (reading '1')" - silently, since it's only ever reached from the SignalR
-            // updateStream handler (fas 11 browser verification, 2026-09-22: found while
-            // characterizing a Bok order's otherwise-unreachable Leverans view, not the
-            // two-window live-update test itself - the sandbox is still too CPU-constrained for
-            // that, see TODO's "SignalR-realtidsuppdateringar" entry).
-            var followUpDate = new Date(json.FollowUpDate);
-            $("#" + json.NodeId + " div[data-column='createDate']").text(followUpDate.getFullYear() + "-" + ("00" + (followUpDate.getMonth() + 1)).substr(-2) + "-" + ("00" + followUpDate.getDate()).substr(-2));
+            // Update the follow-up date the list sorts on (data-fud on the status cell, .NET ticks
+            // like the server renders it). This used to write a "createDate" column the list
+            // doesn't have, so a changed date never reached the sort until the page was reloaded.
+            var fud = dotNetTicks(json.FollowUpDate);
+            if (fud !== null) {
+                $("#" + json.NodeId + " div[data-column='status']").attr("data-fud", fud).data("fud", fud);
+            }
 
             // Update type
             var typeText = json.Type || '';
@@ -660,7 +667,7 @@ function loadOrderItemSummary(id)
             if (statusClassAttr != null) {
                 var match = statusClassAttr.match(/chillin-status-[0-9]{2}/)
                 if (match) {
-                    statusClass = statusClassAttr.match()[0];
+                    statusClass = match[0];
                 } else {
                     statusClass = "-1";
                 }

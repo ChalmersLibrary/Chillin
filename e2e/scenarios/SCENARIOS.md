@@ -87,6 +87,7 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | STAT-004 | CSV-exporten innehåller samma siffror som tabellen | `tests/statistics.spec.ts` |
 | RT-001 | Ändring i ett fönster syns i ett annat utan omladdning | `tests/realtime.spec.ts` |
 | RT-002 | Räknaren i menyn följer en inkommande order | `tests/realtime.spec.ts` |
+| RT-003 | Nytt uppföljningsdatum når ett annat fönsters lista, så att den sorteras efter det nya datumet | `tests/realtime.spec.ts` |
 | RT-003 | Realtiden kommer tillbaka av sig själv efter serveromstart | `tests/realtime.spec.ts` |
 | MAIL-001 | Mail till låntagaren hamnar verkligen i utkorgen, med ordernumret i ämnet | `tests/mail.spec.ts` |
 | MAIL-002 | En mall fylls i med orderns egna uppgifter, inga platshållare kvar (täcker även SET-003) | `tests/mail.spec.ts` |

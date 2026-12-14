@@ -3005,8 +3005,9 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 
 ### Frontend, städning och dokumentation
 
-- [ ] **SignalR-uppdateringen av listan** — `chalmers.ill.js:617-618` skriver till kolumnen
+- [x] **SignalR-uppdateringen av listan** — `chalmers.ill.js:617-618` skriver till kolumnen
   `createDate` som inte renderas (uppdatera `data-fud`), och `match()[0]` på rad 644 är alltid tom.
+  Gjort 2026-12-14: `dotNetTicks` uppdaterar `data-fud`; `match[0]`. e2e RT-003.
 - [x] **Reservbilden** — `ChalmersILL.cshtml:59`: `~` i JS-strängen löses inte upp.
   Gjort 2026-12-14 tillsammans med `/Error`.
 - [ ] **Död kod** — JS-funktionerna `TEMPsetOrderItemDeliveryReceived`, `lendBook`,
