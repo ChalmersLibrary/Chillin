@@ -1050,7 +1050,7 @@ function writeLogItem(nodeId, message, type, followUpDate, statusId, cancellatio
                 alert(json.Message);
             }
             unlockScreen();
-        }).error(function () {
+        }).fail(function () {
             unlockScreen();
         });
         return true;

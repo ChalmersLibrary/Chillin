@@ -85,6 +85,7 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | STAT-001 | Antal ordrar per variabel ger en tabell med siffror | `tests/statistics.spec.ts` |
 | STAT-002 | Medel- och medianvärde av handläggningstid går att välja och räknas ut | `tests/statistics.spec.ts` |
 | STAT-004 | CSV-exporten innehåller samma siffror som tabellen | `tests/statistics.spec.ts` |
+| STAT-005 | Datumväljaren öppnas på svenska och en vald dag fylls i fältet | `tests/statistics.spec.ts` |
 | RT-001 | Ändring i ett fönster syns i ett annat utan omladdning | `tests/realtime.spec.ts` |
 | RT-002 | Räknaren i menyn följer en inkommande order | `tests/realtime.spec.ts` |
 | RT-003 | Realtiden kommer tillbaka av sig själv efter serveromstart | `tests/realtime.spec.ts` |

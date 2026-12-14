@@ -34,6 +34,20 @@ test.describe("statistics", () => {
     expect(cells.some((c) => /^\d+$/.test(c.trim())), `cells were ${JSON.stringify(cells)}`).toBeTruthy();
   });
 
+  test("STAT-005: the date picker opens, in Swedish, and a picked day fills in the field", async ({ page }) => {
+    await page.goto(STATS, { waitUntil: "load" });
+    const from = page.locator("#fromDate");
+    await expect(from).toHaveValue("2014-01-01 00:00");
+
+    await from.locator("xpath=following-sibling::span[contains(@class,'input-group-addon')]").click();
+    const widget = page.locator(".bootstrap-datetimepicker-widget");
+    await expect(widget).toBeVisible();
+    await expect(widget).toContainText("januari 2014");
+
+    await widget.locator("td.day:not(.old):not(.new)", { hasText: /^15$/ }).click();
+    await expect(from).toHaveValue("2014-01-15 00:00");
+  });
+
   test("STAT-002: the processing-time calculations can be chosen and come back", async ({ page }) => {
     await page.goto(STATS, { waitUntil: "load" });
 

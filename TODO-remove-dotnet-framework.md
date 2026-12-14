@@ -2971,8 +2971,13 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 - [x] **Oescapade värden i DOM** — `ChalmersILLStatisticsPage.cshtml:169,501`,
   `Chalmers.ILL.Action.PatronData.cshtml:107`; sökningen på rad 84 URL-kodar inte frågan.
   Gjort 2026-12-14: `escapeHtml`/`encodeURIComponent`. e2e ORD-016.
-- [ ] **Webbläsarbibliotek med kända sårbarheter** — jQuery 2.1.3, Bootstrap 3.0.3, moment 2.9.0 i
+- [x] **Webbläsarbibliotek med kända sårbarheter** — jQuery 2.1.3, Bootstrap 3.0.3, moment 2.9.0 i
   `wwwroot/lib`. Uppgradering kräver genomkörning i webbläsaren (`.error(` på `chalmers.ill.js:1130`).
+  Gjort 2026-12-14: jQuery 3.7.1, Bootstrap 3.4.1, moment 2.30.1, och datumväljaren (eonasdan) 4.17.49,
+  eftersom den gamla använde `.size()` som jQuery 3 tagit bort. Enda borttagna jQuery-anropet i vår kod
+  var `.error(` (→ `.fail(`); inga självstängande taggar i HTML-strängar (jQuery 3.5). URL:erna har fått
+  `?v=` så att webbläsare inte blandar gammalt och nytt. Hela e2e gick igenom; ny STAT-005 öppnar
+  datumväljaren.
 - [ ] ❓ **Publika status-API:t** — `PublicDataSurfaceController` (anonym, CORS `*`) lämnar ut
   lånetitlar per recordId. Dokumenterat och avsiktligt, men är integritetsavvägningen rätt?
 
