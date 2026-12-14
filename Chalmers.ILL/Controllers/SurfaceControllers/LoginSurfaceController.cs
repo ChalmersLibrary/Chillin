@@ -30,7 +30,9 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         // the controller directly and never go through DI at all.
         [ActivatorUtilitiesConstructor]
         public LoginSurfaceController(FileMembershipProvider membershipProvider, FileRoleProvider roleProvider, IChillinConfiguration config, LoginThrottle throttle)
-            : this(membershipProvider.ValidateUser, roleProvider.GetRolesForUser, SignInWithCookie, config, throttle)
+            : this(membershipProvider.ValidateUser, roleProvider.GetRolesForUser,
+                (ctx, login, roles) => MemberClaims.SignInAsync(ctx, login, roles, MemberClaims.PasswordStamp(membershipProvider.GetUser(login)?.PasswordHash)),
+                config, throttle)
         {
         }
 
@@ -43,18 +45,6 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             _signIn = signIn;
             _config = config;
             _throttle = throttle ?? new LoginThrottle();
-        }
-
-        // Was FormsAuthentication.SetAuthCookie(model.Login, false) plus a separate, live
-        // Roles.IsUserInRole lookup on every subsequent request. ASP.NET Core's [Authorize(Roles=..)]
-        // checks claims baked into the auth cookie at sign-in time instead, so role edits now take
-        // effect on next login rather than immediately - a real behavior change, not just a rewrite.
-        private static Task SignInWithCookie(HttpContext httpContext, string login, IEnumerable<string> roles)
-        {
-            var claims = new List<Claim> { new Claim(ClaimTypes.Name, login) };
-            claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
-            var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-            return httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
         }
 
         // Must match Program.cs's CookieAuthenticationOptions.LoginPath - this is the GET-able
@@ -75,14 +65,11 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                 return Redirect(LoginPageUrl + "?error=invalid-model");
 
             var address = HttpContext.Connection.RemoteIpAddress?.ToString();
-            if (_throttle.IsBlocked(address, model.Login))
+            if (!_throttle.TryBegin(address, model.Login))
                 return Redirect(LoginPageUrl + "?error=too-many-attempts");
 
             if (!_validateUser(model.Login, model.Password))
-            {
-                _throttle.Failed(address, model.Login);
                 return Redirect(LoginPageUrl + "?error=invalid-member");
-            }
             _throttle.Succeeded(address, model.Login);
 
             var roles = _getRolesForUser(model.Login).ToList();

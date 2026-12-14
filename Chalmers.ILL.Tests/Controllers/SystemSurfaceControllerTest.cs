@@ -63,7 +63,7 @@ namespace Chalmers.ILL.Tests.Controllers
             return controller;
         }
 
-        private static SystemSurfaceController NewControllerFrom(string remoteIp, StubSources sources, string cronServerIp = null)
+        private static SystemSurfaceController NewControllerFrom(string remoteIp, StubSources sources, string cronServerIp = null, string originalFor = null)
         {
             var controller = new SystemSurfaceController(null, new Chalmers.ILL.Tests.OrderItems.FileOrderItemManagerTest.RecordingNotifier(), null,
                 new Chalmers.ILL.UmbracoApi.ChillinOrderConfiguration(), sources, new EmptySearcher(), new RecordingMailEngine(),
@@ -71,6 +71,8 @@ namespace Chalmers.ILL.Tests.Controllers
             var context = new DefaultHttpContext();
             context.Request.Host = new HostString("localhost");
             context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteIp);
+            if (originalFor != null)
+                context.Request.Headers["X-Original-For"] = originalFor;
             controller.ControllerContext = new ControllerContext { HttpContext = context };
             return controller;
         }
@@ -82,12 +84,14 @@ namespace Chalmers.ILL.Tests.Controllers
         [DataRow("::ffff:198.51.100.7", "198.51.100.7", 1)]
         [DataRow("198.51.100.8", "198.51.100.7", 0)]
         [DataRow("198.51.100.8", null, 0)]
-        public void Update_RunsOnlyForLocalhostOrTheCronServer(string remoteIp, string cronServerIp, int expectedPolls)
+        [DataRow("127.0.0.1", null, 0, "203.0.113.5:443")]
+        [DataRow("198.51.100.7", "198.51.100.7", 1, "203.0.113.5:443")]
+        public void Update_RunsOnlyForLocalhostOrTheCronServer(string remoteIp, string cronServerIp, int expectedPolls, string originalFor = null)
         {
             var source = new BlockingSource();
             source.Release.Set();
 
-            NewControllerFrom(remoteIp, new StubSources(source), cronServerIp).Update();
+            NewControllerFrom(remoteIp, new StubSources(source), cronServerIp, originalFor).Update();
 
             Assert.AreEqual(expectedPolls, source.Polls);
         }

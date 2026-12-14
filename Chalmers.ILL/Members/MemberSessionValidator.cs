@@ -58,12 +58,16 @@ namespace Chalmers.ILL.Members
             }
         }
 
-        /// <summary>Reject: the account is gone. Replacement: the same login with the account's current roles.</summary>
+        /// <summary>Reject: the account is gone, or its password has changed since this cookie was
+        /// made (the stamp differs - see MemberClaims). Replacement: the same login with the
+        /// account's current roles.</summary>
         public (bool Reject, ClaimsPrincipal Replacement) Check(ClaimsPrincipal principal)
         {
             var login = principal.Identity.Name;
             var account = Accounts().FirstOrDefault(a => string.Equals(a.Login, login, StringComparison.OrdinalIgnoreCase));
             if (account == null)
+                return (true, null);
+            if (principal.FindFirst(MemberClaims.PasswordStampType)?.Value != MemberClaims.PasswordStamp(account.PasswordHash))
                 return (true, null);
 
             var current = new HashSet<string>(account.Roles ?? new List<string>(), StringComparer.OrdinalIgnoreCase);

@@ -219,7 +219,9 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             // ForwardedHeadersMiddleware (Program.cs) already folds X-Forwarded-For into
             // Connection.RemoteIpAddress, so no manual header parsing is needed here (fas 2).
             var remoteIp = Request.HttpContext.Connection.RemoteIpAddress;
-            var isLocalhost = remoteIp != null && System.Net.IPAddress.IsLoopback(remoteIp);
+            // Local means the connection itself, not a forwarded one.
+            var forwarded = Request.Headers.ContainsKey("X-Original-For") || Request.Headers.ContainsKey("X-Forwarded-For");
+            var isLocalhost = !forwarded && remoteIp != null && System.Net.IPAddress.IsLoopback(remoteIp);
             var clientIpAddr = remoteIp?.IsIPv4MappedToIPv6 == true ? remoteIp.MapToIPv4().ToString() : remoteIp?.ToString() ?? string.Empty;
 
             var allowedIp = _config.CronServerIpAddress;

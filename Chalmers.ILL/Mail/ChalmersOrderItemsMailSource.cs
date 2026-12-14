@@ -132,6 +132,7 @@ namespace Chalmers.ILL.Mail
                                 item.Type = MailQueueType.REPLY;
 
                                 FixLegacyNodeIds(item);
+                                SendToManualHandlingIfTheOrderIsMissing(item);
                             }
                             else if (item.To.Contains("+cthb-"))
                             {
@@ -140,6 +141,7 @@ namespace Chalmers.ILL.Mail
                                 item.Type = MailQueueType.REPLY;
 
                                 FixLegacyNodeIds(item);
+                                SendToManualHandlingIfTheOrderIsMissing(item);
                             }
                             else if (deliveryOrderId != null)
                             {
@@ -148,6 +150,7 @@ namespace Chalmers.ILL.Mail
                                 item.Type = MailQueueType.DELIVERY;
 
                                 FixLegacyNodeIds(item);
+                                SendToManualHandlingIfTheOrderIsMissing(item);
                             }
                             else
                             {
@@ -590,6 +593,18 @@ namespace Chalmers.ILL.Mail
                 }
             }
             return ret;
+        }
+
+        // A reply or delivery for an order that doesn't exist (a mistyped or foreign order id) can
+        // never be handled. Left as it was, it stayed in the inbox and was retried at every poll; the
+        // inbox is read oldest first, 50 at a time, so enough of them would hide every newer mail.
+        // As ERROR it is forwarded for manual handling, which also takes it out of the inbox.
+        private void SendToManualHandlingIfTheOrderIsMissing(MailQueueModel item)
+        {
+            if (_orderItemManager.GetOrderItem(item.OrderItemNodeId) != null)
+                return;
+            item.Type = MailQueueType.ERROR;
+            item.ParseErrorMessage = "Mailet hänvisar till order " + item.OrderId + ", som inte finns i Chillin, och har skickats vidare för manuell hantering.";
         }
 
         private void FixLegacyNodeIds(MailQueueModel mailModel)

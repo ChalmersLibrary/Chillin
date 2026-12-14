@@ -2962,8 +2962,8 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 - [x] ❓ **Begränsa inloggningsförsök och stärk lösenordshasharna** — `LoginSurfaceController`,
   `FileMembershipProvider` (IdentityV2). Rate limiter per IP+login; IdentityV3 med omhashning vid
   inloggning?
-  Gjort 2026-12-14 (beslut med användaren): `LoginThrottle` (10 misslyckade försök per login och
-  adress, 100 per adress, inom 15 minuter; nollställs av lyckad inloggning; minnet har ett tak). `MemberPasswords` är den gemensamma
+  Gjort 2026-12-14 (beslut med användaren): `LoginThrottle`, se klassen. Cookien bär en stämpel av
+  lösenordshashen (`MemberClaims`), så ett lösenordsbyte avslutar andra sessioner. `MemberPasswords` är den gemensamma
   hashern, nu IdentityV3; V2-hashar fungerar och skrivs om vid nästa lyckade inloggning.
 - [x] **Borttaget eller nedgraderat konto behåller sin session** — rollerna ligger i cookien (14 dagar
   glidande). Läs om kontot i `OnValidatePrincipal`.

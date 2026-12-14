@@ -1,4 +1,8 @@
 using System;
+using System.Linq;
+using System.Security.Claims;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Chalmers.ILL.Members;
@@ -18,21 +22,26 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
 
         readonly Func<string, string, bool> _validateUser;
         readonly Func<string, string, string, bool> _changePassword;
+        readonly Func<HttpContext, string, Task> _renewSignIn;
 
         // See the same attribute on LoginSurfaceController for why this is required: without it,
         // ASP.NET Core's DI-based controller activation is ambiguous between this constructor and
         // the test-only one below, and throws on the very first request - invisible to unit tests.
         [ActivatorUtilitiesConstructor]
         public PasswordSurfaceController(FileMembershipProvider membershipProvider)
-            : this(membershipProvider.ValidateUser, membershipProvider.ChangePassword)
+            : this(membershipProvider.ValidateUser, membershipProvider.ChangePassword,
+                (ctx, login) => MemberClaims.SignInAsync(ctx, login,
+                    ctx.User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList(),
+                    MemberClaims.PasswordStamp(membershipProvider.GetUser(login)?.PasswordHash)))
         {
         }
 
         // Allows tests to control the membership outcome without a configured Membership provider.
-        public PasswordSurfaceController(Func<string, string, bool> validateUser, Func<string, string, string, bool> changePassword)
+        public PasswordSurfaceController(Func<string, string, bool> validateUser, Func<string, string, string, bool> changePassword, Func<HttpContext, string, Task> renewSignIn = null)
         {
             _validateUser = validateUser;
             _changePassword = changePassword;
+            _renewSignIn = renewSignIn ?? ((ctx, login) => Task.CompletedTask);
         }
 
         [HttpGet]
@@ -43,7 +52,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult ChangePassword(Models.PartialPage.Settings.ChangePassword model)
+        public async Task<ActionResult> ChangePassword(Models.PartialPage.Settings.ChangePassword model)
         {
             if (!ModelState.IsValid)
                 return Redirect(SettingsPageUrl + "?error=invalid-model");
@@ -59,7 +68,12 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             try
             {
                 if (_changePassword(loginName, model.CurrentPassword, model.NewPassword))
+                {
+                    // The new password ends every session made with the old one
+                    // (MemberSessionValidator) - except this one, which gets a cookie with the new stamp.
+                    await _renewSignIn(HttpContext, loginName);
                     return Redirect(SettingsPageUrl + "?success=true");
+                }
 
                 _log.Warn($"ChangePassword returned false for user '{loginName}'.");
                 return Redirect(SettingsPageUrl + "?error=invalid-member");

@@ -51,6 +51,22 @@ namespace Chalmers.ILL.Tests.Migration
         }
 
         [TestMethod]
+        public void Run_ALockFromTheOldSystem_IsNotCarriedOver_AndTheSpotCheckStillPasses()
+        {
+            var locked = MakeOrder(7, "o-7");
+            locked.EditedBy = "1234";
+            locked.EditedByMemberName = "Gammal Användare";
+            var runner = new MigrationRunner(new FakeOrderItemSource(new List<OrderItemModel> { locked }), new OrderFileWriter(_ordersDirectory));
+
+            var result = runner.Run();
+
+            Assert.AreEqual(0, result.Errors.Count, string.Join(" | ", result.Errors));
+            var written = JsonConvert.DeserializeObject<OrderItemModel>(File.ReadAllText(Path.Combine(_ordersDirectory, "000", "7.json")));
+            Assert.AreEqual("", written.EditedBy);
+            Assert.AreEqual("", written.EditedByMemberName);
+        }
+
+        [TestMethod]
         public void Run_WritesOneFilePerOrder_AtCorrectBucketPath()
         {
             var orders = new List<OrderItemModel> { MakeOrder(5, "o-5"), MakeOrder(1500, "o-1500"), MakeOrder(2999, "o-2999") };
