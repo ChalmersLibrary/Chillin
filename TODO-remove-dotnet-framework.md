@@ -2947,11 +2947,11 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
   lås-actionerna är POST. Undantag med `[IgnoreAntiforgeryToken]`: `SystemSurfaceController` (cron),
   agent-API:t, `BookCirculationSurfaceController` (skanning utifrån) och felsidan. Utloggningen är
   fortfarande GET. e2e API-006; e2e-hjälparen `support/token.ts` för direkta anrop.
-- [x] ❓ **QR-endpointen för mottagning på filial** — `OrderItemReceivedAtBranchSurfaceController`.
+- [ ] ❓ **QR-endpointen för mottagning på filial** — `OrderItemReceivedAtBranchSurfaceController`.
   Signerad länk på nya följesedlar, plus begränsning av anropstakten? Hänger ihop med punkten om
   redan utskrivna följesedlar i fas 11.
-  Avgjort 2026-12-14 (användaren): behålls som den är. Den som tar emot ska kunna skanna utan att logga
-  in, och QR-koden når bara den som har följesedeln.
+  Avgjort 2026-12-14 (användaren): behålls så tills vidare. Den som tar emot ska kunna skanna utan att
+  logga in. Punkten står kvar för att kontrolleras längre fram.
 - [x] ❓ **Begränsa inloggningsförsök och stärk lösenordshasharna** — `LoginSurfaceController`,
   `FileMembershipProvider` (IdentityV2). Rate limiter per IP+login; IdentityV3 med omhashning vid
   inloggning?
