@@ -189,7 +189,7 @@ namespace Chalmers.ILL.Tests.Mail
             var result = new AutomaticMailSendTestResult();
             var log = new List<LogItem>
             {
-                new LogItem { Type = "MAIL_NOTE", Message = "Skickat automatiskt påminnelsemail nummer ett till john@doe.com", CreateDate = DateTime.Now.AddHours(-1) },
+                new LogItem { Type = "MAIL_NOTE", Message = "Skickat automatiskt påminnelsemail nummer ett till john@doe.com", CreateDate = DateTime.Today },
             };
 
             SetupAutomaticMailSendingEngine("11:Utlånad", DateTime.Now.AddDays(-1), new DateTime(1970, 1, 1), result, log).SendOutMailsThatAreDue();

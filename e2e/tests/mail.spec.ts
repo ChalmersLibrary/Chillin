@@ -187,10 +187,13 @@ test.describe("mail, the automatic sending", () => {
     return nodeId;
   }
 
+  // In Swedish time, like the app (AppTimeZone) - not the machine's: late in the evening on a
+  // machine west of Sweden, "today" here was already tomorrow in the app, and five days was four.
   const inDays = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} 12:00`;
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return `${d.toISOString().slice(0, 10)} 12:00`;
   };
 
   test("MAIL-005: a loan due in five days gets its courtesy notice when the automatic send runs", async ({ ownApp, guard }) => {
