@@ -1087,11 +1087,13 @@ statusdropdownen — var alla omedelbart synliga i en webbläsare och alla osynl
   `""` istället för ett värde. Rättat till de riktiga värdena (`"Finns Z"`, `"Bok"`). 228/228 gröna;
   verifierat manuellt att båda fälten nu resolvar korrekt i en seedad order.
 
-- [ ] **Använd brytpunkten löpande genom fas 3–8, inte bara vid fas 11**
+- [x] **Använd brytpunkten löpande genom fas 3–8, inte bara vid fas 11**
   Ta en skärmdump av inloggningssidan, startsidan, orderlistan och en öppnad order **innan** fas 3
   påbörjas, och jämför efter varje efterföljande fas. Det är den billigaste tänkbara spärren mot
   precis de tysta regressioner som listas i fas 11 — och den enda metod som hade fångat samtliga fyra
   Umbraco-fynd ovan.
+  *Inaktuell 2026-12-14:* ersatt av e2e-sviten (Playwright, [e2e/](e2e/README.md)), som körs löpande
+  och täcker de här sidorna och mer.
 
 ---
 
@@ -2229,7 +2231,10 @@ den måste bevaras när koden byter till `ForwardedHeaders`.
   skyddat av `[Authorize(Roles = "SuperAdmin")]`), som skapar konton och hashar lösenord åt användaren
   — de ~20 kontona ska skapas där, inte skrivas för hand. Men verktyget kräver att man redan är
   inloggad som `SuperAdmin`, så minst ett konto måste ändå läggas i `members.json` manuellt innan
-  resten kan skapas via gränssnittet. Görs i samband med att filen läggs upp under `/home/data/`
+  resten kan skapas via gränssnittet. Umbracos gamla lösenordshashar kan inte migreras, så alla ~20
+  konton behöver nya lösenord (se [TODO-remove-umbraco.md](TODO-remove-umbraco.md)). Filen ligger
+  under `DataPath` (`DataPath/members.json`), inte i appkatalogen. *(Sammanslaget 2026-12-14 med
+  dubbletten i fas 11.)* Görs i samband med att filen läggs upp under `/home/data/`
   ovan.
 
   **Verktyg tillagt 2026-09-28:** `Chalmers.ILL.HashPassword` (ny konsolapp i lösningen) genererar
@@ -2325,8 +2330,9 @@ den måste bevaras när koden byter till `ForwardedHeaders`.
   App Service Application Settings blir miljövariabler och läses av `IConfiguration` utan extra kod —
   en bättre matchning än dagens `<appSettings file="Local.config">`. Connection strings läggs under
   App Services egen "Connection strings"-sektion (blir `ConnectionStrings__`-prefixade).
-  Hemligheterna (`MicrosoftGraphClientSecret`, `folioPassword`, `patronCacheSolrBasicAuthPassword`,
-  `librisApiKey`) bör gå via Key Vault-referenser snarare än att stå i klartext bland App Settings.
+  Hemligheterna (`MicrosoftGraphClientSecret`, `FolioPassword`, `LibPSearchApiKey` - samma lista som
+  `IsolationGuard.SecretKeys`) bör gå via Key Vault-referenser snarare än att stå i klartext bland App
+  Settings. *(Namnen rättade och dubbletten i fas 11 sammanslagen hit 2026-12-14.)*
   Sätt `ASPNETCORE_ENVIRONMENT` här (se fas 6).
   Ta bort `<ExcludeFilesFromDeployment>Local.config</ExcludeFilesFromDeployment>` ur de tre
   konfigurationerna i csproj (fas 1) — mekanismen finns inte kvar.
@@ -3606,10 +3612,10 @@ i [TODO-remove-umbraco.md](TODO-remove-umbraco.md)) — de är fortfarande overi
 
 **Förberedelse som måste vara gjord innan driftsättning, inte bara testad:**
 
-- [ ] `Config/members.json` skapad på servern med samtliga konton. Umbracos gamla lösenordshashar kan
-  inte migreras, så alla ~20 konton behöver nya lösenord (se [TODO-remove-umbraco.md](TODO-remove-umbraco.md)).
-  Filen är gitignorad och kopieras inte av bygget förrän `<Content Include>` lagts till (fas 1).
-- [ ] Hemligheter flyttade från `Local.config`-mekanismen till miljövariabler/secrets (fas 6).
+- `members.json` med samtliga konton: se "Lägg upp ett bootstrap-SuperAdmin-konto i `members.json`"
+  i fas 10 (sammanslaget dit 2026-12-14).
+- Hemligheterna i App Settings/Key Vault: se "Flytta `Local.config` till App Settings" i fas 10
+  (sammanslaget dit 2026-12-14).
 
 ---
 
