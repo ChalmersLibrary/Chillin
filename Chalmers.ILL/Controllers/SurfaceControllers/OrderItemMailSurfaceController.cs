@@ -165,7 +165,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                         "<div id='Purchase'>False</div>\n" +
                         "<div id='DeliveryLibrary'>" + deliveryLibrary + "</div>\n" +
                     "</div>\n";
-                _exchangeMailWebApi.ConnectToExchangeService(_config.ChalmersIllExchangeLogin, _config.ChalmersIllExchangePassword);
+                _exchangeMailWebApi.ConnectToMailService();
                 _exchangeMailWebApi.SendPlainMailMessage(body, "New request from TEST #new", _config.ChalmersIllSenderAddress);
 
                 json.Success = true;

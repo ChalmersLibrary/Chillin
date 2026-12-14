@@ -99,7 +99,7 @@ test.describe("realtime, across a restart", () => {
 });
 
 test.describe("realtime, follow-up date", () => {
-  test("RT-003: a new follow-up date reaches another window's list, so it sorts by the new date", async ({ ownApp, guard }) => {
+  test("RT-004: a new follow-up date reaches another window's list, so it sorts by the new date", async ({ ownApp, guard }) => {
     guard.allow(/Successfully sent new order/);
     const { page, newSession } = await ownApp();
     const reference = await createOrderThroughMail(page, "e2e-rt-003");

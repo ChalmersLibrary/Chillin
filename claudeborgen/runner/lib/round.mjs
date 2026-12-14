@@ -104,7 +104,7 @@ export async function runRound({ api, heartbeat, claude, workspace, conversation
 
   try {
     await heartbeat.working(conversationId, "läser in");
-    round = await api.claim(conversationId);
+    round = await api.claim(conversationId, "task");
     const conversation = await api.conversation(conversationId);
     sessionId = conversation.sessionId ?? null;
     onRound({ conversation, round });
@@ -247,7 +247,7 @@ function round2(n) {
 export async function runIdeaRound({ api, claude, conversationId, guards, log = () => {} }) {
   let round = null;
   try {
-    round = await api.claim(conversationId);
+    round = await api.claim(conversationId, "idea");
     const conversation = await api.conversation(conversationId);
     if (guards) {
       const refusal = guardRound({ conversation, round, guards });

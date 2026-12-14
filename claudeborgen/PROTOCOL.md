@@ -107,6 +107,10 @@ att varvet startades av röda tester och inte av ett nytt meddelande. Att ta ett
 pågående varv returnerar det varvet, vilket är det en omstartad runner behöver. `409` om samtalet inte
 väntar på Claude, eller om Claude redan arbetar i ett annat samtal (ett i taget).
 
+Kroppen är valfri: `{ "runnerId": "…", "kind": "task" }`. Med `runnerId` (runnerns namn, stabilt över
+omstarter) lämnas ett pågående varv bara tillbaka till samma runner, annars `409`. Med `kind` ger ett
+samtal av fel sort `409`, så att idéloopen inte kan ta ett arbete och tvärtom.
+
 ### `POST conversations/{id}/reply` → `204`
 Avslutar varvet som levererat.
 ```json

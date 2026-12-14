@@ -47,7 +47,6 @@ namespace Chalmers.ILL.Isolated
         private static readonly (string Name, Func<IChillinConfiguration, string> Get)[] SecretKeys =
         {
             ("MicrosoftGraphClientSecret", c => c.MicrosoftGraphClientSecret),
-            ("ChalmersIllExchangePassword", c => c.ChalmersIllExchangePassword),
             ("FolioPassword", c => c.FolioPassword),
             ("LibPSearchApiKey", c => c.LibPSearchApiKey),
         };

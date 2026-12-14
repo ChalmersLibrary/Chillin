@@ -86,7 +86,7 @@ namespace Chalmers.ILL.Tests.Mail
                 return _inner.ArchiveMailMessage(mqm);
             }
 
-            public void ConnectToExchangeService(string username, string password) => _inner.ConnectToExchangeService(username, password);
+            public void ConnectToMailService() => _inner.ConnectToMailService();
             public List<MailQueueModel> ReadMailQueue() => _inner.ReadMailQueue();
             public void DeleteOldMessagesFromFolder(string folder, DateTime oldLimit) => _inner.DeleteOldMessagesFromFolder(folder, oldLimit);
             public void ForwardMailMessage(MailQueueModel mqm, string recipientAddress, string extraText = "", bool delete = true) => _inner.ForwardMailMessage(mqm, recipientAddress, extraText, delete);

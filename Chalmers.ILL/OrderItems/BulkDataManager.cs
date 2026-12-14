@@ -94,7 +94,7 @@ namespace Chalmers.ILL.OrderItems
 
         private Boolean DateIsValid(DateTime dueDate)
         {
-            return dueDate != null && dueDate.Year != 1970;
+            return dueDate.Year != 1970;
         }
 
         private Dictionary<string, string> _swedishEnglishDictionary = new Dictionary<string, string>()

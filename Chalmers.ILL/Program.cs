@@ -172,11 +172,9 @@ forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedHeadersOptions);
 
-// Scripts/, Css/, images/ moved under wwwroot/ (fas 10, "Flytta statiska filer till wwwroot/") -
-// the default wwwroot-rooted UseStaticFiles() below serves them at the same /Scripts, /Css,
-// /images request paths the views already hardcode, so no view changes were needed. The
-// bower_components/ replacement (fas 5's asset-strategy item) is now vendored under wwwroot/lib/
-// the same way.
+// Static files live under wwwroot/ (scripts/, css/, images/, and lib/ for the vendored
+// libraries that replaced bower_components/) and are served from the site root: /scripts/...,
+// /css/..., /lib/... - lower case, as on disk, since Linux paths are case sensitive.
 app.UseStaticFiles();
 
 // Unsaved order changes (doReindex=false chains) belong to the request that made them; see

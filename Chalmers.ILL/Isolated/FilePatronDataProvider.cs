@@ -59,9 +59,6 @@ namespace Chalmers.ILL.Isolated
                 .ToList();
         }
 
-        public SierraModel GetPatronInfoFromLibraryCardNumber(string barcode) =>
-            Patrons.FirstOrDefault(p => p.barcode == barcode) ?? new SierraModel();
-
         public SierraModel GetPatronInfoFromLibraryCardNumberOrPersonnummer(string barcode, string pnr)
         {
             var testPnr = pnr != null && pnr.Length == 12 ? pnr.Remove(0, 2) : pnr;

@@ -35,17 +35,13 @@ namespace Chalmers.ILL.Configuration
         string CronServerIpAddress { get; }
 
         // Mail (Microsoft Graph - the active production mail path)
-        bool UseMicrosoftGraphMailService { get; }
         string MicrosoftGraphApiUserId { get; }
         string MicrosoftGraphApiEndpoint { get; }
         string MicrosoftGraphAuthority { get; }
         string MicrosoftGraphClientId { get; }
         string MicrosoftGraphClientSecret { get; }
 
-        // Mail (legacy Exchange-shaped fields - still read by IMailWebApi callers even though the
-        // Graph implementation ignores the connect credentials)
-        string ChalmersIllExchangeLogin { get; }
-        string ChalmersIllExchangePassword { get; }
+        // Mail
         string ChalmersIllSenderAddress { get; }
         string ChalmersIllForwardingAddress { get; }
         bool ChalmersIllArchiveProcessedMails { get; }

@@ -458,23 +458,6 @@ function loadOrderItemDetails(id, cb)
     );
 }
 
-function reapplyListFilterAndUpdateCounters()
-{
-    // Check if we have a manually triggered filter change pending, if so we should animate
-    var animate = $("#filter-buttons").data("pending-filter-change") == "1";
-    $("#filter-buttons").data("pending-filter-change", "0");
-    applyListFilter($("#filter-buttons").find("[class~='active']").attr("value"), animate);
-    updateFilterButtonCounters();
-}
-
-function reapplyLibraryListFilterAndUpdateCounters() {
-    // Check if we have a manually triggered filter change pending, if so we should animate
-    var animate = $("#library-filter-buttons").data("pending-filter-change") == "1";
-    $("#library-filter-buttons").data("pending-filter-change", "0");
-    applyLibraryListFilter($("#library-filter-buttons").find("[class~='active']").attr("value"), animate);
-    updateLibraryFilterButtonCounters();
-}
-
 function reapplyFiltersAndUpdateCounters() {
     var statusfilterupdate = $("#filter-buttons").data("pending-filter-change") == "1";
     var libraryfilterupdate = $("#library-filter-buttons").data("pending-filter-change") == "1";
@@ -487,22 +470,6 @@ function reapplyFiltersAndUpdateCounters() {
     }
     updateFilterButtonCounters();
     updateLibraryFilterButtonCounters();
-}
-
-function resetListFilterAndUpdateCounters()
-{
-    $("#filter-buttons").find("[class~='active']").removeClass("active");
-    $("#status00-button").addClass("active");
-    applyListFilter("", false);
-    updateFilterButtonCounters();
-}
-
-function resetFilterButtons()
-{
-    $("#library-filter-buttons").find(".active").removeClass("active");
-    $("#library00-button").addClass("active");
-    $("#filter-buttons").find(".active").removeClass("active");
-    $("#status00-button").addClass("active");
 }
 
 function applyListFilter(filter, animate)
@@ -846,49 +813,6 @@ function setOrderItemArticleAvailableForPickup(node, maildata, logMsg) {
     });
 }
 
-function TEMPsetOrderItemDeliveryReceived(node, bookId, dueDate, providerInformation, maildata, logMsg, readOnlyAtLibrary) {
-    lockScreen();
-    $.post("/OrderItemReceiveBookSurface/SetOrderItemDeliveryReceived", {
-        packJson: JSON.stringify({
-            orderNodeId: node,
-            bookId: bookId,
-            dueDate: dueDate,
-            providerInformation: providerInformation,
-            mailData: maildata,
-            logMsg: logMsg,
-            readOnlyAtLibrary: readOnlyAtLibrary
-        })
-    }, function (json) {
-        if (json.Success) {
-            loadOrderItemDetails(node);
-        }
-        else {
-            alert(json.Message);
-        }
-        unlockScreen();
-    }).fail(function (jqxhr, textStatus, error) {
-        alert("Error: " + textStatus + " " + error);
-        unlockScreen();
-    });
-}
-
-function lendBook(id) {
-  lockScreen();
-  $.post("/BookCirculationSurface/Loaned", {
-    nodeId: id,
-  }, function (json) {
-    if (json.Success) {
-      $("#statusActions").html("Bok utlånad.");
-    } else {
-      alert(json.Message);
-    }
-    unlockScreen();
-  }).fail(function (jqxhr, textStatus, error) {
-    alert("Error: " + textStatus + " " + error);
-    unlockScreen();
-  });
-}
-
 function setOrderItemDeliveryReceived(node, bookId, dueDate, providerInformation, logMsg, readOnlyAtLibrary, title, orderId, pickUpServicePoint, folioUserId) {
   lockScreen();
   $.post("/OrderItemReceiveBookSurface/SetOrderItemDeliveryReceived", {
@@ -916,33 +840,6 @@ function setOrderItemDeliveryReceived(node, bookId, dueDate, providerInformation
     alert("Error: " + textStatus + " " + error);
     unlockScreen();
   });
-}
-
-function setOrderItemDeliveryReceivedAtBranch(nodeId) {
-    lockScreen();
-    $.post("/OrderItemReceiveBookSurface/SetOrderItemDeliveryReceivedAtBranch", {
-        nodeId: nodeId
-    }, function (json) {
-        if (json.Success) {
-          alert(json.Message);
-        }
-        else {
-            alert(json.Message);
-        }
-        unlockScreen();
-    }).fail(function (jqxhr, textStatus, error) {
-        alert("Error: " + textStatus + " " + error);
-        unlockScreen();
-    });
-}
-
-function loadLogItems(id)
-{
-    $.getJSON("/LogItemSurface/GetLogItems?nodeid="+id, function (data) {
-        $.each(data, function (item) {
-            $('#log-' + id).append("<div class=\"row log-item\"><div class=\"col-sm-3\"><span class=\"log-createdate\">" + data[item].CreateDate + "</span> <span class=\"log-membername\">" + data[item].MemberName + "</span></div><div class=\"col-sm-1\"><span class=\"log-type\">" + data[item].Type + "</div><div class=\"col-sm-6\"><span class=\"log-message\">" + replaceURLWithHTMLLinks(data[item].Message) + "</span></div></div>");
-        });
-    });
 }
 
 /* Set new property values for Provider from form */
@@ -1162,22 +1059,6 @@ function writeLogItem(nodeId, message, type, followUpDate, statusId, cancellatio
         unlockScreen();
         return false;
     }
-}
-
-function fetchDataFromSierraUsingLibraryCardNumber(orderItemNodeId, lcn, cache) {
-    cache = typeof cache !== "undefined" ? cache : true;
-    lockScreen();
-    $.post("/OrderItemPatronDataSurface/FetchPatronDataUsingLcn", { orderItemNodeId: orderItemNodeId, lcn: lcn, cache: cache }).done(function (json) {
-        if (json.Success) {
-            loadOrderItemDetails(orderItemNodeId);
-        } else {
-            alert(json.Message);
-        }
-        unlockScreen();
-    }).fail(function (jqxhr, textStatus, error) {
-        alert("Error: " + textStatus + " " + error);
-        unlockScreen();
-    });
 }
 
 function fetchDataFromSierraUsingSierraId(orderItemNodeId, sierraId, cache) {

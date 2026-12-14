@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-export function createApi({ apiUrl, token, fake = false, fetchImpl = globalThis.fetch }) {
+export function createApi({ apiUrl, token, fake = false, runnerId = null, fetchImpl = globalThis.fetch }) {
   const base = new URL("api/claude/", apiUrl);
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   if (fake) headers["X-Claudeborgen-Fake-Runner"] = "true";
@@ -36,7 +36,7 @@ export function createApi({ apiUrl, token, fake = false, fetchImpl = globalThis.
       return call("GET", qs ? `work?${qs}` : "work");
     },
     conversation: (id) => call("GET", `conversations/${id}`),
-    claim: (id) => call("POST", `conversations/${id}/claim`),
+    claim: (id, kind) => call("POST", `conversations/${id}/claim`, { runnerId: runnerId ?? undefined, kind }),
     reply: (id, reply) => call("POST", `conversations/${id}/reply`, reply),
     tests: (id, commit, green, summary) => call("POST", `conversations/${id}/tests`, { commit, green, summary }),
     crash: (id, summary) => call("POST", `conversations/${id}/crash`, { summary }),

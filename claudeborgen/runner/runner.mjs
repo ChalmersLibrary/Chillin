@@ -10,6 +10,7 @@
 //   --fake    fake Claude, git and build - for trying the chain against the fast test server
 //             (app in Claudeborgen:IsolatedMode=FakeRunner). Refuses to run against the real channel.
 //   --once    at most one idea answer and one round, then exit (for trying things out)
+import os from "node:os";
 import { parseArgs } from "node:util";
 import { createApi } from "./lib/api.mjs";
 import { createClaude } from "./lib/claude.mjs";
@@ -50,7 +51,8 @@ export async function main(argv = process.argv.slice(2)) {
   });
 
   const config = loadConfig({ configPath: values.config });
-  const api = createApi({ apiUrl: config.apiUrl, token: config.token, fake: values.fake });
+  // Stable across restarts of the same container, so the runner gets its own round back.
+  const api = createApi({ apiUrl: config.apiUrl, token: config.token, fake: values.fake, runnerId: config.runnerId ?? os.hostname() });
 
   const info = await api.info();
   log(`Ansluten till ${config.apiUrl} (protokoll ${info.protocolVersion}, läge ${info.mode})${values.fake ? " i fejkläge" : ""}.`);

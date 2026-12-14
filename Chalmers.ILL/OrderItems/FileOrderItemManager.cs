@@ -818,10 +818,8 @@ namespace Chalmers.ILL.OrderItems
 
         private void UpdateDeliveryDateWhenProper(OrderItemModel orderItem, int newStatusId)
         {
-            var deliveryDateStr = orderItem.DeliveryDate == null ? "" : orderItem.DeliveryDate.ToString();
-            var deliveryDate = deliveryDateStr == "" ? new DateTime(1970, 1, 1) : Convert.ToDateTime(deliveryDateStr);
             var statusStr = _orderConfig.GetValueById(newStatusId).Split(':').Last();
-            if (deliveryDate.Year == 1970 && (statusStr.Contains("Levererad") || statusStr.Contains("Utlånad") || statusStr.Contains("Transport") ||
+            if (orderItem.DeliveryDate.Year == 1970 && (statusStr.Contains("Levererad") || statusStr.Contains("Utlånad") || statusStr.Contains("Transport") ||
                     statusStr.Contains("Infodisk")))
             {
                 orderItem.DeliveryDate = DateTime.Now;
@@ -853,9 +851,26 @@ namespace Chalmers.ILL.OrderItems
             for (int i = 1; i < match.Groups.Count; i++)
             {
                 var urlDecodedUrlStr = System.Net.WebUtility.UrlDecode(match.Groups[i].ToString());
-                res = res.Replace(urlDecodedUrlStr, Uri.EscapeUriString(urlDecodedUrlStr));
+                res = res.Replace(urlDecodedUrlStr, EscapeLink(urlDecodedUrlStr));
             }
             return res;
+        }
+
+        // What the obsolete Uri.EscapeUriString did: percent-encode (as UTF-8) everything that isn't
+        // an unreserved or reserved URI character, '%' included, so the link stays one link.
+        private static string EscapeLink(string link)
+        {
+            const string keep = "-._~:/?#[]@!$&'()*+,;=";
+            var sb = new System.Text.StringBuilder(link.Length);
+            foreach (var b in System.Text.Encoding.UTF8.GetBytes(link))
+            {
+                var c = (char)b;
+                if (b < 0x80 && (char.IsAsciiLetterOrDigit(c) || keep.IndexOf(c) >= 0))
+                    sb.Append(c);
+                else
+                    sb.Append('%').Append(b.ToString("X2"));
+            }
+            return sb.ToString();
         }
 
         // Always run right before a save (see Flush) rather than only where the EF version

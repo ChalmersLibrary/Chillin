@@ -40,7 +40,7 @@ namespace Chalmers.ILL.Mail
         /// Connect to Exchange Service with credentials
         /// </summary>
         /// <returns>The Service reference</returns>
-        public void ConnectToExchangeService(string username, string password)
+        public void ConnectToMailService()
         {
             // Built once per process: later calls reuse the cached token until it nears expiry
             // instead of fetching a new one for every request.

@@ -14,15 +14,12 @@ namespace Chalmers.ILL.Tests.Configuration
         public string BaseUrl { get; set; }
         public string CronServerIpAddress { get; set; }
 
-        public bool UseMicrosoftGraphMailService { get; set; }
         public string MicrosoftGraphApiUserId { get; set; }
         public string MicrosoftGraphApiEndpoint { get; set; }
         public string MicrosoftGraphAuthority { get; set; }
         public string MicrosoftGraphClientId { get; set; }
         public string MicrosoftGraphClientSecret { get; set; }
 
-        public string ChalmersIllExchangeLogin { get; set; }
-        public string ChalmersIllExchangePassword { get; set; }
         public string ChalmersIllSenderAddress { get; set; }
         public string ChalmersIllForwardingAddress { get; set; }
         public bool ChalmersIllArchiveProcessedMails { get; set; }

@@ -411,3 +411,12 @@ test("guards: counts survive a restart, and both loops share one daily budget", 
   assert.equal(restarted.roundsFor(7).length, 2);
   assert.match(guardRound({ conversation: conversation(), round: { isFixRound: false }, guards: restarted, now }), /maxRoundsPerConversationPerHour/);
 });
+
+test("a task round claims as a task, an idea round as an idea", async () => {
+  const { api } = await round();
+  assert.deepEqual(api.call("claim").args, [7, "task"]);
+
+  const ideaApi = fakeApi({ conversation: conversation({ kind: "idea" }) });
+  await runIdeaRound({ api: ideaApi, claude: fakeClaude(), conversationId: 7 });
+  assert.deepEqual(ideaApi.call("claim").args, [7, "idea"]);
+});

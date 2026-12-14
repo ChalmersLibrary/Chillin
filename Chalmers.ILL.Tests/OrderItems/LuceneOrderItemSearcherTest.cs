@@ -690,6 +690,7 @@ namespace Chalmers.ILL.Tests.OrderItems
 
         // A failed background rebuild used to leave Status.Rebuilding true until the next restart,
         // and the cron jobs wait for that - so reminders and anonymization stopped.
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
         [TestMethod]
         public void FailedBackgroundRebuild_TriesAgainByItself()
         {

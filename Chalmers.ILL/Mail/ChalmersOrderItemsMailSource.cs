@@ -72,7 +72,7 @@ namespace Chalmers.ILL.Mail
             // Connect to Exchange Service
             try
             {
-                _exchangeMailWebApi.ConnectToExchangeService(_config.ChalmersIllExchangeLogin, _config.ChalmersIllExchangePassword);
+                _exchangeMailWebApi.ConnectToMailService();
             }
             catch (Exception e)
             {

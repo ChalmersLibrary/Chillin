@@ -28,22 +28,6 @@ namespace Chalmers.ILL.Patron
             _folioConnection = folioConnection;
         }
 
-        public SierraModel GetPatronInfoFromLibraryCardNumber(string barcode)
-        {
-            SierraModel res = new SierraModel();
-
-            var json = GetDataFromFolioWithRetries("/users?limit=1&query=" + Uri.EscapeDataString("barcode=" + barcode));
-
-            if (json != null && json.users != null && json.users.Count == 1)
-            {
-                var mblockJson = GetDataFromFolioWithRetries("/manualblocks?query=userId=" + json.users[0].id);
-                var ablockJson = GetDataFromFolioWithRetries("/automated-patron-blocks/" + json.users[0].id);
-                FillInSierraModelFromFolioData(json.users[0], mblockJson, ablockJson, res);
-            }
-
-            return res;
-        }
-
         public SierraModel GetPatronInfoFromLibraryCardNumberOrPersonnummer(string barcode, string pnr)
         {
             SierraModel res = new SierraModel();

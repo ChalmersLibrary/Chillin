@@ -64,6 +64,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                     }
                     catch (Exception e)
                     {
+                        log4net.LogManager.GetLogger(typeof(OrderItemReceivedAtBranchSurfaceController)).Error("Kunde inte registrera ankomst på filial.", e);
                         pageModel.IsSuccess = false;
                         pageModel.Message = "Something went wrong when trying to register the item as received at branch.";
                     }

@@ -23,7 +23,7 @@ namespace Chalmers.ILL.Tests.Configuration
                 .AddInMemoryCollection(new Dictionary<string, string>
                 {
                     ["Chillin:BaseUrl"] = "http://example.test/",
-                    ["Chillin:UseMicrosoftGraphMailService"] = "true",
+                    ["Chillin:ShowManualMailFetchingTools"] = "true",
                     ["Chillin:FolioApiBaseAddress"] = "https://folio.example.test",
                     ["Chillin:ChalmersIllArchiveProcessedMails"] = "false",
                 })
@@ -32,7 +32,7 @@ namespace Chalmers.ILL.Tests.Configuration
             var sut = new DefaultChillinConfiguration(configuration, new StubWebHostEnvironment());
 
             Assert.AreEqual("http://example.test/", sut.BaseUrl);
-            Assert.IsTrue(sut.UseMicrosoftGraphMailService);
+            Assert.IsTrue(sut.ShowManualMailFetchingTools);
             Assert.AreEqual("https://folio.example.test", sut.FolioApiBaseAddress);
             Assert.IsFalse(sut.ChalmersIllArchiveProcessedMails);
         }
@@ -46,7 +46,7 @@ namespace Chalmers.ILL.Tests.Configuration
 
             Assert.IsNull(sut.BaseUrl);
             Assert.IsNull(sut.FolioApiBaseAddress);
-            Assert.IsFalse(sut.UseMicrosoftGraphMailService);
+            Assert.IsFalse(sut.ShowManualMailFetchingTools);
             Assert.IsFalse(sut.Isolated);
         }
 

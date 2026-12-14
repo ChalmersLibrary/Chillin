@@ -26,7 +26,7 @@
 
 <div id="partial-settings-view" class="row">
     @{
-        Html.RenderPartial("~/Views/Partials/Settings/ChangePassword.cshtml", new Chalmers.ILL.Models.PartialPage.Settings.ChangePassword());
+        await Html.RenderPartialAsync("~/Views/Partials/Settings/ChangePassword.cshtml", new Chalmers.ILL.Models.PartialPage.Settings.ChangePassword());
     }
 </div>
 

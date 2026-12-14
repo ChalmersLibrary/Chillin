@@ -426,8 +426,10 @@ filerna på grenen. Sådana ändringar görs från värden, och där körs ocks�
 - **Git-behörighet:** deploy-nyckeln får bara skriva till projektrepot. Grenskydd ska hindra pushar
   till annat än `test`, samtalsgrenarna `claudeborgen/*` (som runnern också tar bort) och taggen
   `test-green`.
-- **Snabbtestservern saknar riktiga hemligheter**, och den riktiga kanalen (läge `Agent`) kan inte
-  vara öppen där. `IsolationGuard` stoppar uppstarten i så fall. I läge `FakeRunner` tar
+- **Snabbtestservern saknar riktiga hemligheter**, och den riktiga kanalen (läge `Agent`) ska inte
+  vara öppen där. Sedan 2026-12-08 är det ett konfigurationsbeslut, inte något appen hindrar:
+  `IsolationGuard` varnar i loggen om kanalen är öppen i isolerat läge men stoppar inte
+  uppstarten, eftersom `Claudeborgen:Enabled` och isolerat läge numera är oberoende. I läge `FakeRunner` tar
   agent-API:t bara emot en runner som deklarerar fejkläge, och runnern vägrar själv att köra fejk mot
   `Agent` eller på riktigt mot `FakeRunner`.
 - **Bara fejkad data i snabbslingan**, så att inga riktiga personuppgifter skickas till Claudes API.

@@ -428,3 +428,11 @@ test("fake: an idea gets a chat answer", async () => {
   const answer = await fakes.claude("x", { mode: "idea" });
   assert.match(answer.text, /Fejkad runner/);
 });
+
+test("api: claim says which runner and which loop asks", async () => {
+  const { createApi } = await import("../lib/api.mjs");
+  let body;
+  const api = createApi({ apiUrl: "https://a/", token: "t", runnerId: "devcontainer-1", fetchImpl: async (u, init) => { body = JSON.parse(init.body); return new Response(JSON.stringify({ number: 1 }), { status: 200 }); } });
+  await api.claim(7, "task");
+  assert.deepEqual(body, { runnerId: "devcontainer-1", kind: "task" });
+});

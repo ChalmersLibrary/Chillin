@@ -94,6 +94,10 @@ namespace Claudeborgen
         // How many messages the conversation had when the round started - what "a message written
         // during the round" is measured against (by position, not by clock).
         public int MessageCountAtStart { get; set; }
+
+        // Which runner took the round (its runnerId in the claim; null from a runner that sends
+        // none). Only that runner gets it back on a re-claim.
+        public string RunnerId { get; set; }
     }
 
     public class Conversation

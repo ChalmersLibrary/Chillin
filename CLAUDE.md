@@ -80,7 +80,7 @@ rapportera felet istället.
 ## Testrutiner
 
 Kör alltid testerna **innan** och **efter** kodändringar för att säkerställa att befintligt beteende
-inte brutits. Båda projekten är SDK-style sedan fas 1a och targetar `net10.0` sedan fas 1b, så bygge
+inte brutits. Projekten är SDK-style sedan fas 1a och targetar `net10.0` sedan fas 1b, så bygge
 och tester körs med `dotnet`, förhandsgodkänt i `.claude/settings.local.json`:
 
 **1. Bygg:**

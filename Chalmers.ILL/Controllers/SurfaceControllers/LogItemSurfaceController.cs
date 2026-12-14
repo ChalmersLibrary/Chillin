@@ -45,37 +45,6 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         }
 
         /// <summary>
-        /// Get LogItems for OrderItem and return a rendered Partial View
-        /// </summary>
-        /// <param name="nodeId">OrderItem</param>
-        /// <returns>Partial View</returns>
-        [HttpGet]
-        [AllowViewer]
-        public ActionResult GetLogItemsAsPartial(int nodeId)
-        {
-            // Call internal method to return List of LogItems for this OrderItem nodeId
-            var logItems = _orderItemManager.GetLogItems(nodeId);
-
-            // Return Partial View for LogItems bound to Model with LogItems
-            return PartialView("Chalmers.ILL.LogItem", logItems);
-        }
-
-        /// <summary>
-        /// Get LogItems for OrderItem and return a JsonResult
-        /// </summary>
-        /// <param name="nodeId">OrderItem</param>
-        /// <returns>Json Result</returns>
-        [AllowViewer]
-        public JsonResult GetLogItems(int nodeId)
-        {
-            // The list of log entries to return binds to the model
-            var logItems = _orderItemManager.GetLogItems(nodeId);
-
-            // Return Json Result
-            return Json(logItems);
-        }
-
-        /// <summary>
         /// Write LogItem without model binding
         /// </summary>
         /// <param name="OrderItemNodeId"></param>

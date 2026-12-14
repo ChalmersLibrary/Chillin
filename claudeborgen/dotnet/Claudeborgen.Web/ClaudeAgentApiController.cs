@@ -116,6 +116,12 @@ namespace Claudeborgen
             public string Summary { get; set; }
         }
 
+        public class ClaimRequest
+        {
+            public string RunnerId { get; set; }
+            public ConversationKind? Kind { get; set; }
+        }
+
         public class CrashRequest
         {
             public string Summary { get; set; }
@@ -170,7 +176,11 @@ namespace Claudeborgen
         }
 
         [HttpPost("conversations/{id:int}/claim")]
-        public IActionResult Claim(int id) => Guarded(() => _service.Claim(id));
+        public async Task<IActionResult> Claim(int id)
+        {
+            var request = await ReadBody<ClaimRequest>();
+            return Guarded(() => _service.Claim(id, request?.RunnerId, request?.Kind));
+        }
 
         [HttpPost("conversations/{id:int}/reply")]
         public async Task<IActionResult> Reply(int id)

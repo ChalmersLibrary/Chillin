@@ -466,6 +466,26 @@ namespace Claudeborgen.Tests
         }
 
         [TestMethod]
+        public void Claim_ARoundInProgress_GoesBackOnlyToTheRunnerThatHasIt()
+        {
+            var id = _service.Start("Ett", "a", "agneta").Id;
+            var round = _service.Claim(id, "runner-a", ConversationKind.Task);
+
+            Assert.AreEqual(round.Number, _service.Claim(id, "runner-a").Number, "the same runner after a restart");
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.Claim(id, "runner-b"));
+            Assert.AreEqual(round.Number, _service.Claim(id).Number, "a runner that names no one is not refused");
+        }
+
+        [TestMethod]
+        public void Claim_TheWrongKind_IsRefused()
+        {
+            var task = _service.Start("Ett", "a", "agneta").Id;
+
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.Claim(task, "runner-a", ConversationKind.Idea));
+            Assert.AreEqual(ConversationState.WaitingForClaude, _service.Get(task).State);
+        }
+
+        [TestMethod]
         public void ReleaseStuck_WhenTheRunnerIsOffline()
         {
             var id = _service.Start("Ett", "a", "agneta").Id;

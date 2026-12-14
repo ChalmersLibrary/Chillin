@@ -2993,7 +2993,10 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 - [x] **Återupptagen session vet inte att arbetet stashats** — `round.mjs:134,153`.
   Gjort 2026-12-14: kraschrapporten (systemmeddelande, som Claude läser nästa varv) säger att ändringarna ligger
   i git stash och inte finns i arbetskatalogen.
-- [ ] **Claim saknar runner-id och typkontroll** — `ClaudeborgenService.cs:706-717`.
+- [x] **Claim saknar runner-id och typkontroll** — `ClaudeborgenService.cs:706-717`.
+  Gjort 2026-12-14: `claim` tar valfritt `{ runnerId, kind }` (PROTOCOL.md). Ett pågående varv lämnas
+  bara tillbaka till runnern som tog det (`Round.RunnerId`), och fel sort ger `409`. Runnern skickar
+  värdnamnet (eller `runnerId` i konfigurationen) och `task`/`idea` per loop.
 - [x] **Samtal som fastnat i ClaudeWorking går inte att stänga** — IT-åtgärd "släpp" saknas.
   Gjort 2026-12-14: `ReleaseStuck` ("Släpp" i Behöver IT) när Claude är offline eller varvet pågått över `StuckAfter`.
 - [x] **`ReportCrash` tappar ett mänskligt meddelande** — `ClaudeborgenService.cs:872`; gör samma
@@ -3007,10 +3010,10 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 
 - [x] **SignalR-uppdateringen av listan** — `chalmers.ill.js:617-618` skriver till kolumnen
   `createDate` som inte renderas (uppdatera `data-fud`), och `match()[0]` på rad 644 är alltid tom.
-  Gjort 2026-12-14: `dotNetTicks` uppdaterar `data-fud`; `match[0]`. e2e RT-003.
+  Gjort 2026-12-14: `dotNetTicks` uppdaterar `data-fud`; `match[0]`. e2e RT-004.
 - [x] **Reservbilden** — `ChalmersILL.cshtml:59`: `~` i JS-strängen löses inte upp.
   Gjort 2026-12-14 tillsammans med `/Error`.
-- [ ] **Död kod** — JS-funktionerna `TEMPsetOrderItemDeliveryReceived`, `lendBook`,
+- [x] **Död kod** — JS-funktionerna `TEMPsetOrderItemDeliveryReceived`, `lendBook`,
   `setOrderItemDeliveryReceivedAtBranch`, `loadLogItems`, `fetchDataFromSierraUsingLibraryCardNumber`,
   `reapplyListFilterAndUpdateCounters`, `reapplyLibraryListFilterAndUpdateCounters`,
   `resetListFilterAndUpdateCounters`, `resetFilterButtons`; endpoints utan anropare
@@ -3021,14 +3024,31 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
   `SierraConnectionException`; `wwwroot/images/Thumbs.db`; oanvänd konfiguration
   (`UseMicrosoftGraphMailService`, Exchange-login/lösenord, `PatronCacheSolr*`) med oregistrerade
   `SierraCache`/`SolrLibcdksAffiliationDataProvider`. Verifiera med grep före borttagning.
-- [ ] **log4net städar inte datumrullade filer** — `maxSizeRollBackups` gäller inte `rollingStyle=Date`.
-- [ ] **Kompilatorvarningar** — CA2200 (`FolioPatronDataProvider.cs:231`), CS8073 ×3, SYSLIB0013, MVC1000 ×2.
-- [ ] **`Migration/hammer-api-method.pl` fungerar inte bakom `[Authorize]`** — rätta eller ta bort,
+  Gjort 2026-12-14: allt i listan utom `BookCirculationSurface/Loaned`, som e2e använder för att låna ut
+  och som kan ha en anropare utanför repot (skanning). Dessutom `FetchPatronDataUsingLcn` och
+  `IPatronDataProvider.GetPatronInfoFromLibraryCardNumber`, som blev utan anropare, och
+  `Chalmers.ILL.LogItem.cshtml`. `IMailWebApi.ConnectToExchangeService(user, pass)` →
+  `ConnectToMailService()` utan de oanvända Exchange-uppgifterna. `ResetAllAnonymizationFlags` ligger
+  kvar i `IOrderItemManager` (testerna av batchsparning använder den).
+  `PatronCacheSolr*`, `SierraCache` och `SolrLibcdksAffiliationDataProvider` var redan borta (dc3ae5a).
+- [x] **log4net städar inte datumrullade filer** — `maxSizeRollBackups` gäller inte `rollingStyle=Date`.
+  Gjort 2026-12-14: `LogConfiguration.DeleteOldDayFiles` tar bort dagsfiler äldre än 30 dagar, vid
+  uppstart och en gång per dygn från den regelbundna uppdateringen. `maxSizeRollBackups` borttagen.
+- [x] **Kompilatorvarningar** — CA2200 (`FolioPatronDataProvider.cs:231`), CS8073 ×3, SYSLIB0013, MVC1000 ×2.
+  Gjort 2026-12-14: bygget är fritt från varningar. CA2200 var redan borta. CS8073: datumkontrollerna
+  jämför bara året (karaktäriseringstest för leveransdatumet). SYSLIB0013: egen `EscapeLink` med samma
+  resultat (test). MVC1000: `RenderPartialAsync`. Dessutom CS0168 (undantaget loggas nu), CA2022
+  (`ReadExactly`) och CA1416 i ett test.
+- [x] **`Migration/hammer-api-method.pl` fungerar inte bakom `[Authorize]`** — rätta eller ta bort,
   och rätta anteckningen i "Städning".
-- [ ] **Dokumentation som inte stämmer** — DESIGN.md ("Säkerhet") och `Bootstrapper.cs:144-147` säger
+  Gjort 2026-12-14: borttaget, och anteckningen i "Städning" rättad.
+- [x] **Dokumentation som inte stämmer** — DESIGN.md ("Säkerhet") och `Bootstrapper.cs:144-147` säger
   att IsolationGuard stoppar uppstarten (den varnar sedan 2026-12-08); `e2e/scenarios/SCENARIOS.md`
   säger att lås-kollisionen återstår och kallar `BookCirculationSurfaceController` maskin-till-maskin;
   kommentaren i `Program.cs` om `/Scripts` och `/Css`; "Båda projekten" i CLAUDE.md:s Testrutiner.
+  Gjort 2026-12-14: DESIGN.md (IsolationGuard varnar), SCENARIOS.md (låskollisionen åtgärdad i 9f77c94,
+  `BookCirculationSurfaceController` kräver inloggning), kommentaren i `Program.cs`, "Projekten" i CLAUDE.md.
+  `Bootstrapper.cs`-kommentaren stämde redan (krasch för fel sömmar, varning för hemligheter).
 
 ---
 
@@ -3597,6 +3617,8 @@ i [TODO-remove-umbraco.md](TODO-remove-umbraco.md)) — de är fortfarande overi
   fil mot valfri URL/parameter, t.ex. för att batch-anropa en node-id-baserad endpoint som
   `RebuildSearchIndex` eller en anonymiseringsrutin) och Perl körs lika bra på Linux som Windows —
   **behålls**.
+  *Rättat 2026-12-14:* skriptet loggar inte in, så bakom det globala `[Authorize]` når det ingen
+  endpoint, och underhållssidan gör ombyggnad och anonymisering. **Borttaget** (fas 10c).
 
 - [x] Uppdatera [CLAUDE.md](CLAUDE.md)s Arkitekturnoter-sektion när fas 2, 6 och 7 är klara — de
   beskriver läget efter Umbraco-borttagningen och blir inaktuella

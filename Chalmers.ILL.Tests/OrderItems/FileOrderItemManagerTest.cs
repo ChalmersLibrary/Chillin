@@ -77,6 +77,48 @@ namespace Chalmers.ILL.Tests.OrderItems
             Assert.AreEqual("Inköpsförslag", orderItem.Type);
         }
 
+        // A mail order arrives URL-encoded; the text is decoded and the first link in it escaped again,
+        // so it stays one clickable link.
+        [DataTestMethod]
+        [DataRow("Se https%3a%2f%2fexample.com%2fa%20b%3fx%3d1 tack", "Se https://example.com/a%20b?x=1 tack")]
+        [DataRow("Se https://example.com/%C3%A5ngest%25 tack", "Se https://example.com/%C3%A5ngest%25 tack")]
+        [DataRow("Ingen l%C3%A4nk h%C3%A4r", "Ingen länk här")]
+        [DataRow("https://example.com/[x]#y", "https://example.com/[x]#y")]
+        public void CreateFromMail_DecodesTheTextAndEscapesTheLink(string original, string expected)
+        {
+            var manager = CreateManager();
+
+            var nodeId = manager.CreateOrderItemInDbFromMailQueueModel(new MailQueueModel
+            {
+                OriginalOrder = original,
+                SierraPatronInfo = new SierraModel()
+            });
+
+            Assert.AreEqual(expected, manager.GetOrderItem(nodeId).OriginalOrder);
+        }
+
+        // A delivery date of 1970-01-01 means "not delivered yet": a delivering status fills it in,
+        // any other date is left as it is.
+        [DataTestMethod]
+        [DataRow(1970, true)]
+        [DataRow(2026, false)]
+        [DataRow(1, false)]
+        public void SetStatus_Delivered_FillsInADeliveryDateOnlyWhenItIs1970(int year, bool expectNow)
+        {
+            var manager = CreateManager();
+            var item = NewOrderItem();
+            item.DeliveryDate = new DateTime(year, 1, 2);
+            var nodeId = manager.CreateOrderItemInDbFromOrderItemModel(item);
+
+            manager.SetStatus(nodeId, 5, "evt-1");
+
+            var saved = manager.GetOrderItem(nodeId).DeliveryDate;
+            if (expectNow)
+                Assert.IsTrue((DateTime.Now - saved).Duration() < TimeSpan.FromMinutes(1), saved.ToString());
+            else
+                Assert.AreEqual(new DateTime(year, 1, 2), saved);
+        }
+
         [TestMethod]
         public void CreateThenGetOrderItem_ByNodeIdAndByOrderId_RoundTrips()
         {
@@ -448,7 +490,7 @@ namespace Chalmers.ILL.Tests.OrderItems
             public List<DropdownOption> GetAvailableDeliveryLibraries() => new List<DropdownOption>();
             public List<DropdownOption> GetAvailableCancellationReasons() => new List<DropdownOption>();
             public List<DropdownOption> GetAvailablePurchasedMaterials() => new List<DropdownOption>();
-            public string GetValueById(int id) => id == 42 ? "Inköpsförslag" : (id == -1 ? "" : "01:Ny");
+            public string GetValueById(int id) => id == 42 ? "Inköpsförslag" : (id == -1 ? "" : (id == 5 ? "05:Levererad" : "01:Ny"));
             public int GetIdByValue(string listKey, string value) => value == "01:Ny" ? 1 : -1;
             public void PopulateModelWithAvailableValues(OrderItemPageModelBase model) { }
         }

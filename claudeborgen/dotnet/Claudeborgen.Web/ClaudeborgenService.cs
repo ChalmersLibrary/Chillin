@@ -696,14 +696,25 @@ namespace Claudeborgen
         private static bool AwaitingRevert(IEnumerable<Conversation> conversations) =>
             conversations.Any(c => c.State == ConversationState.Reverting && !c.NeedsIt);
 
-        public Round Claim(int id)
+        // `runnerId` and `kind` are optional (PROTOCOL.md): a runner names itself so a round it holds
+        // is never handed to another one, and says which loop asks, so the idea loop can't take a task.
+        public Round Claim(int id, string runnerId = null, ConversationKind? kind = null)
         {
             Round round;
             lock (_lock)
             {
                 var conversation = LoadOrThrow(id);
+                if (kind != null && conversation.Kind != kind)
+                    throw new ClaudeborgenException(conversation.IsIdea ? $"Samtal {id} är en idé, inte ett arbete." : $"Samtal {id} är ett arbete, inte en idé.");
+
                 if (conversation.State == ConversationState.ClaudeWorking)
-                    return conversation.CurrentRound; // re-claim after a runner restart
+                {
+                    // Re-claim after a runner restart - by the same runner only.
+                    var holder = conversation.CurrentRound?.RunnerId;
+                    if (holder != null && runnerId != null && holder != runnerId)
+                        throw new ClaudeborgenException($"Varvet i samtal {id} hålls av en annan runner ({holder}).");
+                    return conversation.CurrentRound;
+                }
 
                 if (conversation.State != ConversationState.WaitingForClaude)
                     throw new ClaudeborgenException("Samtalet väntar inte på Claude.");
@@ -729,6 +740,7 @@ namespace Claudeborgen
                     StartedAt = now,
                     IsFixRound = !humanMessageSinceLastRound,
                     MessageCountAtStart = conversation.Messages.Count,
+                    RunnerId = string.IsNullOrWhiteSpace(runnerId) ? null : runnerId.Trim(),
                 };
                 conversation.Rounds.Add(round);
                 conversation.State = ConversationState.ClaudeWorking;

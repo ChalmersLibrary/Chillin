@@ -36,7 +36,7 @@ Prefixen följer appens ytor. De är inte heliga — hittar du en bättre indeln
 | `SET` | Inställningssidan: mallar, chillin-texter, leverantörsdata, byt lösenord, kontoadministration | `ChalmersILLSettingsPage.cshtml`, `Partials/Settings/*` |
 | `STAT` | Statistiksidan: urval, datumintervall, exporter | `ChalmersILLStatisticsPage.cshtml`, `StatisticsSurfaceController` |
 | `IMPORT` | Uppladdning av dokument till en order | `ImportDocumentSurfaceController`, `MediaItemSurfaceController` |
-| `API` | Maskin-till-maskin, utan inloggad användare: QR-skanning vid ut-/återlämning och data till Sierra | `BookCirculationSurfaceController` (`Loaned`/`Returned`), `PublicDataSurfaceController` — de två som fas 0a släppte ur globala `[Authorize]` |
+| `API` | Anrop utifrån och från skanning: utlåning/återlämning och data till Sierra | `BookCirculationSurfaceController` (`Loaned`/`Returned`, kräver inloggning), `PublicDataSurfaceController` och `SystemSurfaceController` (de två som fas 0a släppte ur globala `[Authorize]`) |
 | `INBOX` | Inkommande beställningar: mail som blir ordrar när mailhämtningen körs | `SystemSurfaceController.Update`, `FileMailWebApi` (inkorgen är `DataPath/mail/inbox` i isolerat läge) |
 | `RT` | Realtid: att en ändring i ett fönster syns i ett annat via SignalR | `notificationHub`, `updateStream` i `chalmers.ill.js` |
 | `CLAUDE` | Claudeborgen på startsidan: idéchatt, arbete som följs live, ändringsloggen, "Behöver IT", paus. Mot FakeClaude i appen | `claudeborgen/dotnet/Claudeborgen.Web` (`ClaudeController`, `Views/Claudeborgen/*`) |
@@ -87,8 +87,8 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | STAT-004 | CSV-exporten innehåller samma siffror som tabellen | `tests/statistics.spec.ts` |
 | RT-001 | Ändring i ett fönster syns i ett annat utan omladdning | `tests/realtime.spec.ts` |
 | RT-002 | Räknaren i menyn följer en inkommande order | `tests/realtime.spec.ts` |
-| RT-003 | Nytt uppföljningsdatum når ett annat fönsters lista, så att den sorteras efter det nya datumet | `tests/realtime.spec.ts` |
 | RT-003 | Realtiden kommer tillbaka av sig själv efter serveromstart | `tests/realtime.spec.ts` |
+| RT-004 | Nytt uppföljningsdatum når ett annat fönsters lista, så att den sorteras efter det nya datumet | `tests/realtime.spec.ts` |
 | MAIL-001 | Mail till låntagaren hamnar verkligen i utkorgen, med ordernumret i ämnet | `tests/mail.spec.ts` |
 | MAIL-002 | En mall fylls i med orderns egna uppgifter, inga platshållare kvar (täcker även SET-003) | `tests/mail.spec.ts` |
 | MAIL-003 | Mailet går inte att skicka utan vald status, och inget skickas | `tests/mail.spec.ts` |
@@ -201,7 +201,7 @@ pollningen också kör det dagliga underhållet.
 ### STAT — statistik
 
 
-### API — maskin-till-maskin
+### API — anrop utifrån
 
 - ~~API-001~~ *(mitt utkast påstod att QR-skanningen sätter Utlånad **utan** inloggning. Det gör
   den inte: bara `SystemSurfaceController` och `PublicDataSurfaceController` är `[AllowAnonymous]`.
@@ -227,13 +227,13 @@ pollningen också kör det dagliga underhållet.
   anonymt måste ligga under `test.use({ role: "anonymous" })`. Utan det körs det som testets roll,
   och ett behörighetsprov blir grönt utan att bevisa något. Det fick mig att tro att orderlistan
   och QR-endpointen var öppna — de är de inte.
-- **En orderpanel tar om sitt eget lås och krockar med sig själv** — utrett 2026-10-09, rättning
-  återstår. Larmet ”Ordern är redan låst av en annan användare” i RT-003 kom från
+- **En orderpanel tog om sitt eget lås och krockade med sig själv** — utrett 2026-10-09, åtgärdat
+  i 9f77c94 (LOCK-006). Larmet ”Ordern är redan låst av en annan användare” i RT-003 kom från
   redigeringsfönstret, inte från bevakaren som först antogs: `LockOrderItem` skriver ut
   *anroparens* medlems-id, inte innehavarens. Att öppna en order renderar panelen två gånger, och
   under last hinner den andra renderingen se ordern olåst och begära låset en gång till.
   Reproducerat; se punkten i fas 11 i [TODO-remove-dotnet-framework.md](../../TODO-remove-dotnet-framework.md)
-  för mekanism och förslag på rättning. Deklarerat i testet, inte tystat.
+  för mekanism.
 - **Statistikens filter matchade ingenting alls** — åtgärdat 2026-10-05. (Den kontroll mot det
   riktiga Elasticsearch-indexet som föreslogs här bortföll när ES ersattes av Lucene, som indexerar
   under exakt de camelCase-namn som anges nedan.) Filtren byggde sin fråga av nycklarna

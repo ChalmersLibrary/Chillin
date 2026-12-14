@@ -84,6 +84,8 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
 
                         AnonymizeOldOrderItems();
 
+                        Chalmers.ILL.Configuration.LogConfiguration.CleanUpOnceADay(DateTime.Now);
+
                         foreach (var source in _sourceFactory.Sources())
                         {
                             try
