@@ -6,6 +6,11 @@
     <div class="alert alert-danger" data-testid="login-error"><strong>Felaktig inloggning.</strong> Ditt login eller lösenord stämmer inte.</div>
 }
 
+@if (Request.Query["error"] == "too-many-attempts")
+{
+    <div class="alert alert-danger" data-testid="login-error"><strong>För många försök.</strong> Vänta en kvart och försök igen.</div>
+}
+
 @if (Request.Query["error"] == "invalid-model")
 {
     <div class="alert alert-danger" data-testid="login-error"><strong>Värden saknas.</strong> Du måste fylla i fälten.</div>

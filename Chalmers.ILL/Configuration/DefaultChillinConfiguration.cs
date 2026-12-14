@@ -49,15 +49,12 @@ namespace Chalmers.ILL.Configuration
         public string BaseUrl => Get(nameof(BaseUrl));
         public string CronServerIpAddress => Get(nameof(CronServerIpAddress));
 
-        public bool UseMicrosoftGraphMailService => GetBool(nameof(UseMicrosoftGraphMailService));
         public string MicrosoftGraphApiUserId => Get(nameof(MicrosoftGraphApiUserId));
         public string MicrosoftGraphApiEndpoint => Get(nameof(MicrosoftGraphApiEndpoint));
         public string MicrosoftGraphAuthority => Get(nameof(MicrosoftGraphAuthority));
         public string MicrosoftGraphClientId => Get(nameof(MicrosoftGraphClientId));
         public string MicrosoftGraphClientSecret => Get(nameof(MicrosoftGraphClientSecret));
 
-        public string ChalmersIllExchangeLogin => Get(nameof(ChalmersIllExchangeLogin));
-        public string ChalmersIllExchangePassword => Get(nameof(ChalmersIllExchangePassword));
         public string ChalmersIllSenderAddress => Get(nameof(ChalmersIllSenderAddress));
         public string ChalmersIllForwardingAddress => Get(nameof(ChalmersIllForwardingAddress));
         /// <summary>
@@ -89,10 +86,6 @@ namespace Chalmers.ILL.Configuration
         public string ItemPermanentLoanTypeId => Get(nameof(ItemPermanentLoanTypeId));
         public string ItemPermanentLoanTypeIdInHouse => Get(nameof(ItemPermanentLoanTypeIdInHouse));
 
-        public string PatronCacheSolrQueryUrl => Get(nameof(PatronCacheSolrQueryUrl));
-        public string PatronAffiliationSolrQueryUrl => Get(nameof(PatronAffiliationSolrQueryUrl));
-        public string PatronCacheSolrBasicAuthUsername => Get(nameof(PatronCacheSolrBasicAuthUsername));
-        public string PatronCacheSolrBasicAuthPassword => Get(nameof(PatronCacheSolrBasicAuthPassword));
 
         public string LibPSearchUrl => Get(nameof(LibPSearchUrl));
         public string LibPSearchApiKey => Get(nameof(LibPSearchApiKey));

@@ -72,54 +72,6 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         }
 
         /// <summary>
-        /// Retrieves the data from Sierra using first library card number and secondly personnummer if the first 
-        /// fails. After successfully fetching the data it binds it to the order item with the given id.
-        /// </summary>
-        /// <param name="orderItemNodeId">The id of the order item which the document should be bound to.</param>
-        /// <param name="lcn">The library card number which we should search for.</param>
-        /// <param name="pnr">The "personnummer" which we should search for.</param>
-        /// <returns>Returns a result indicating how the request went.</returns>
-        [HttpPost]
-        [RequiresOrderLock(Parameter = "orderItemNodeId")]
-        public ActionResult FetchPatronDataUsingLcnOrPnr(int orderItemNodeId, string lcn, string pnr, bool cache=true)
-        {
-            var json = new ResultResponse();
-
-            try
-            {
-                var content = _orderItemManager.GetOrderItem(orderItemNodeId);
-                var eventId = _orderItemManager.GenerateEventId(EVENT_TYPE);
-
-                SierraModel sm = null;
-                if (cache)
-                {
-                    sm = _patronDataProviderSierraCache.GetPatronInfoFromLibraryCardNumberOrPersonnummer(lcn, pnr);
-                }
-                else
-                {
-                    sm = _patronDataProviderSierra.GetPatronInfoFromLibraryCardNumberOrPersonnummer(lcn, pnr);
-                }
-
-                if (!String.IsNullOrEmpty(sm.id))
-                {
-                    _orderItemManager.SetPatronData(content.NodeId, JsonConvert.SerializeObject(sm), sm.record_id, sm.ptype, sm.home_library, sm.aff);
-                    _orderItemManager.SaveWithoutEventsAndWithSynchronousReindexing(content.NodeId, false, false);
-                }
-                _orderItemManager.AddSierraDataToLog(orderItemNodeId, sm, eventId);
-
-                json.Success = true;
-                json.Message = "Succcessfully loaded Sierra data from \"personnummer\" or library card number.";
-            }
-            catch (Exception e)
-            {
-                json.Success = false;
-                json.Message = "Failed to load Sierra data from \"personnummer\" or library card number: " + e.Message;
-            }
-
-            return Json(json);
-        }
-
-        /// <summary>
         /// Retrieves the data from Sierra using Sierra identifier. After successfully fetching the data it binds it to 
         /// the order item with the given id.
         /// </summary>
@@ -129,7 +81,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// <param name="sierraId">Sierra identifier.</param>
         /// <param name="cache">If we should fetch data from cache or not.</param>
         /// <returns>Result indicating how the request went.</returns>
-        [HttpGet]
+        [HttpPost]
         [RequiresOrderLock(Parameter = "orderItemNodeId")]
         public ActionResult FetchPatronDataUsingSierraId(int orderItemNodeId, string sierraId, bool cache = true)
         {
@@ -166,53 +118,6 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             {
                 json.Success = false;
                 json.Message = "Failed to load Sierra data using sierra identifier: " + e.Message;
-            }
-
-            return Json(json);
-        }
-
-        /// <summary>
-        /// Retrieves the data from Sierra using the library card number and binds the data to the order item
-        /// with the given id.
-        /// </summary>
-        /// <param name="orderItemNodeId">The id of the order item which the document should be bound to.</param>
-        /// <param name="lcn">The library card number which we should search for.</param>
-        /// <returns>Returns a result indicating how the request went.</returns>
-        [HttpPost]
-        [RequiresOrderLock(Parameter = "orderItemNodeId")]
-        public ActionResult FetchPatronDataUsingLcn(int orderItemNodeId, string lcn, bool cache=true)
-        {
-            var json = new ResultResponse();
-
-            try
-            {
-                var content = _orderItemManager.GetOrderItem(orderItemNodeId);
-                var eventId = _orderItemManager.GenerateEventId(EVENT_TYPE);
-
-                SierraModel sm = null;
-                if (cache)
-                {
-                    sm = _patronDataProviderSierraCache.GetPatronInfoFromLibraryCardNumber(lcn);
-                }
-                else
-                {
-                    sm = _patronDataProviderSierra.GetPatronInfoFromLibraryCardNumber(lcn);
-                }
-
-                if (!String.IsNullOrEmpty(sm.id))
-                {
-                    _orderItemManager.SetPatronData(content.NodeId, JsonConvert.SerializeObject(sm), sm.record_id, sm.ptype, sm.home_library, sm.aff);
-                    _orderItemManager.SaveWithoutEventsAndWithSynchronousReindexing(content.NodeId, false, false);
-                }
-                _orderItemManager.AddSierraDataToLog(orderItemNodeId, sm, eventId);
-
-                json.Success = true;
-                json.Message = "Succcessfully loaded Sierra data from library card number.";
-            }
-            catch (Exception e)
-            {
-                json.Success = false;
-                json.Message = "Failed to load Sierra data from library card number: " + e.Message;
             }
 
             return Json(json);

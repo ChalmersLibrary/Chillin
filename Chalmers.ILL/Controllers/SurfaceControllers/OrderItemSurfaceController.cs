@@ -90,6 +90,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// </summary>
         /// <param name="nodeId">OrderItem Node Id</param>
         /// <returns>JSON result</returns>
+        [HttpPost]
         public ActionResult TakeOverLockedOrderItem(int nodeId)
         {
             // Response JSON
@@ -126,6 +127,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// </summary>
         /// <param name="nodeId">OrderItem node id</param>
         /// <returns>JSON result</returns>
+        [HttpPost]
         public ActionResult LockOrderItem(int nodeId)
         {
             // Response JSON
@@ -178,6 +180,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// </summary>
         /// <param name="nodeId"></param>
         /// <returns></returns>
+        [HttpPost]
         public ActionResult UnlockOrderItem(int nodeId)
         {
             // Response JSON
@@ -221,6 +224,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// </summary>
         /// <returns>JSON result</returns>
         [AllowViewer]
+        [HttpGet]
         public ActionResult GetLocksForCurrentMember()
         {
             // Response JSON

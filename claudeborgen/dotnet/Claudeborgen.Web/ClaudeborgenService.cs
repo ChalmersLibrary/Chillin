@@ -405,9 +405,8 @@ namespace Claudeborgen
         {
             lock (_lock)
             {
-                var offline = IsOffline();
                 return _store.LoadAll()
-                    .Where(c => c.IsOpen && (c.NeedsIt || (offline && c.State == ConversationState.ClaudeWorking)))
+                    .Where(c => c.IsOpen && (c.NeedsIt || IsStuck(c)))
                     .ToList();
             }
         }
@@ -697,14 +696,25 @@ namespace Claudeborgen
         private static bool AwaitingRevert(IEnumerable<Conversation> conversations) =>
             conversations.Any(c => c.State == ConversationState.Reverting && !c.NeedsIt);
 
-        public Round Claim(int id)
+        // `runnerId` and `kind` are optional (PROTOCOL.md): a runner names itself so a round it holds
+        // is never handed to another one, and says which loop asks, so the idea loop can't take a task.
+        public Round Claim(int id, string runnerId = null, ConversationKind? kind = null)
         {
             Round round;
             lock (_lock)
             {
                 var conversation = LoadOrThrow(id);
+                if (kind != null && conversation.Kind != kind)
+                    throw new ClaudeborgenException(conversation.IsIdea ? $"Samtal {id} är en idé, inte ett arbete." : $"Samtal {id} är ett arbete, inte en idé.");
+
                 if (conversation.State == ConversationState.ClaudeWorking)
-                    return conversation.CurrentRound; // re-claim after a runner restart
+                {
+                    // Re-claim after a runner restart - by the same runner only.
+                    var holder = conversation.CurrentRound?.RunnerId;
+                    if (holder != null && runnerId != null && holder != runnerId)
+                        throw new ClaudeborgenException($"Varvet i samtal {id} hålls av en annan runner ({holder}).");
+                    return conversation.CurrentRound;
+                }
 
                 if (conversation.State != ConversationState.WaitingForClaude)
                     throw new ClaudeborgenException("Samtalet väntar inte på Claude.");
@@ -730,6 +740,7 @@ namespace Claudeborgen
                     StartedAt = now,
                     IsFixRound = !humanMessageSinceLastRound,
                     MessageCountAtStart = conversation.Messages.Count,
+                    RunnerId = string.IsNullOrWhiteSpace(runnerId) ? null : runnerId.Trim(),
                 };
                 conversation.Rounds.Add(round);
                 conversation.State = ConversationState.ClaudeWorking;
@@ -866,10 +877,14 @@ namespace Claudeborgen
                 {
                     AuthorKind = MessageAuthorKind.System,
                     Author = "System",
-                    Body = "Varvet kraschade" + (string.IsNullOrWhiteSpace(summary) ? "." : ": " + summary.Trim()) + " Inget har pushats. IT behöver titta på det.",
+                    // The runner says itself what became of the changes (pushed, in the stash, nothing).
+                    Body = "Varvet kraschade" + (string.IsNullOrWhiteSpace(summary) ? "." : ": " + summary.Trim()) + " IT behöver titta på det.",
                     At = now
                 });
-                conversation.State = ConversationState.WaitingForOwner;
+                // A message the owner wrote during the round still gets its round, as with Reply.
+                conversation.State = HumanMessageAfter(conversation, round.MessageCountAtStart)
+                    ? ConversationState.WaitingForClaude
+                    : ConversationState.WaitingForOwner;
                 _store.Save(conversation);
             }
 
@@ -889,6 +904,51 @@ namespace Claudeborgen
         }
 
         private bool IsOffline() => _lastHeartbeatAt == null || _now() - _lastHeartbeatAt.Value > _settings.OfflineAfter;
+
+        // A round nobody is going to finish: Claude went offline in the middle of it, or it has
+        // gone on far longer than any round can (the runner restarted and doesn't know about it).
+        public bool IsStuck(Conversation conversation) =>
+            conversation.State == ConversationState.ClaudeWorking
+            && (IsOffline() || (conversation.ClaimedAt is DateTime claimed && _now() - claimed > _settings.StuckAfter));
+
+        // ObjektSpecialistIT's "Släpp": a stuck round is ended as crashed, and the conversation goes
+        // back to the owner. A runner that does come back to it later is refused (the round is over).
+        public void ReleaseStuck(int id, string author)
+        {
+            lock (_lock)
+            {
+                var conversation = LoadOrThrow(id);
+                if (conversation.State != ConversationState.ClaudeWorking)
+                    throw new ClaudeborgenException("Claude arbetar inte i samtalet.");
+                if (!IsStuck(conversation))
+                    throw new ClaudeborgenException("Varvet pågår och Claude är online. Vänta tills det är klart.");
+
+                var now = _now();
+                var round = conversation.CurrentRound;
+                if (round != null && round.Outcome == null)
+                {
+                    round.FinishedAt = now;
+                    round.Outcome = RoundOutcome.Crashed;
+                    round.TestSummary = "Släppt av IT.";
+                }
+                conversation.NeedsIt = false;
+                conversation.NeedsItReason = null;
+                conversation.ClaimedAt = null;
+                conversation.Messages.Add(new ConversationMessage
+                {
+                    AuthorKind = MessageAuthorKind.System,
+                    Author = author,
+                    Body = "Varvet hade fastnat och släpptes. Ändringar som inte hann pushas kan ligga i git stash i runnerns arbetskatalog.",
+                    At = now
+                });
+                conversation.State = round != null && HumanMessageAfter(conversation, round.MessageCountAtStart)
+                    ? ConversationState.WaitingForClaude
+                    : ConversationState.WaitingForOwner;
+                _store.Save(conversation);
+            }
+
+            Changed(id);
+        }
 
         // Was a human message added at or after position `messageCount` in the conversation?
         private static bool HumanMessageAfter(Conversation conversation, int messageCount) =>

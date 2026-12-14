@@ -32,7 +32,7 @@ namespace Chalmers.ILL.Isolated
         private string OutboxDirectory => Path.Combine(MailRoot, "sentitems");
         private string ArchiveDirectory => Path.Combine(MailRoot, "archive");
 
-        public void ConnectToExchangeService(string username, string password)
+        public void ConnectToMailService()
         {
             // No-op - isolated mode never talks to a real mail server.
         }

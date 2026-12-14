@@ -412,6 +412,92 @@ namespace Claudeborgen.Tests
         }
 
         [TestMethod]
+        public void Crash_WithAMessageWrittenDuringTheRound_GoesBackToClaude()
+        {
+            var id = _service.Start("Ett", "a", "agneta").Id;
+            _service.Claim(id);
+            Tick();
+            _service.AddMessage(id, "Gör den grön också", "agneta");
+
+            _service.ReportCrash(id, "bygget hängde sig. Inget har pushats.");
+
+            var conversation = _service.Get(id);
+            Assert.AreEqual(ConversationState.WaitingForClaude, conversation.State);
+            Assert.AreEqual(1, _service.Work().Count);
+            Assert.IsFalse(_service.Claim(id).IsFixRound, "the owner's message is the round's input");
+        }
+
+        [TestMethod]
+        public void Crash_TheRunnersSummarySaysWhatBecameOfTheChanges()
+        {
+            var id = _service.Start("Ett", "a", "agneta").Id;
+            _service.Claim(id);
+
+            _service.ReportCrash(id, "Commit abc1234 hann pushas till samtalets gren men kom inte med i ett svar.");
+
+            var message = _service.Get(id).Messages.Last().Body;
+            StringAssert.Contains(message, "abc1234 hann pushas");
+            Assert.IsFalse(message.Contains("Inget har pushats"), message);
+        }
+
+        [TestMethod]
+        public void ReleaseStuck_OnlyWhenTheRoundIsStuck_ThenBackToTheOwner()
+        {
+            var id = _service.Start("Ett", "a", "agneta").Id;
+            _service.Claim(id);
+            _service.Heartbeat(ClaudeActivity.Working, id, "implementerar");
+
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.ReleaseStuck(id, "it-person"), "online and within time: not stuck");
+            Assert.AreEqual(0, _service.NeedingAttention().Count);
+
+            // The runner keeps sending heartbeats, but has forgotten the round (restarted mid-round).
+            _now = _now.AddHours(3);
+            _service.Heartbeat(ClaudeActivity.Idle, null, null);
+            Assert.AreEqual(id, _service.NeedingAttention().Single().Id);
+
+            _service.ReleaseStuck(id, "it-person");
+
+            var conversation = _service.Get(id);
+            Assert.AreEqual(ConversationState.WaitingForOwner, conversation.State);
+            Assert.AreEqual(RoundOutcome.Crashed, conversation.Rounds.Single().Outcome);
+            Assert.AreEqual(0, _service.NeedingAttention().Count);
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.Reply(id, "sent svar", new string[0], new string[0], null, null, null), "the released round is over");
+            _service.Cancel(id, "agneta"); // and it can be closed now
+        }
+
+        [TestMethod]
+        public void Claim_ARoundInProgress_GoesBackOnlyToTheRunnerThatHasIt()
+        {
+            var id = _service.Start("Ett", "a", "agneta").Id;
+            var round = _service.Claim(id, "runner-a", ConversationKind.Task);
+
+            Assert.AreEqual(round.Number, _service.Claim(id, "runner-a").Number, "the same runner after a restart");
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.Claim(id, "runner-b"));
+            Assert.AreEqual(round.Number, _service.Claim(id).Number, "a runner that names no one is not refused");
+        }
+
+        [TestMethod]
+        public void Claim_TheWrongKind_IsRefused()
+        {
+            var task = _service.Start("Ett", "a", "agneta").Id;
+
+            Assert.ThrowsException<ClaudeborgenException>(() => _service.Claim(task, "runner-a", ConversationKind.Idea));
+            Assert.AreEqual(ConversationState.WaitingForClaude, _service.Get(task).State);
+        }
+
+        [TestMethod]
+        public void ReleaseStuck_WhenTheRunnerIsOffline()
+        {
+            var id = _service.Start("Ett", "a", "agneta").Id;
+            _service.Claim(id);
+            Tick(61);
+
+            _service.ReleaseStuck(id, "it-person");
+
+            Assert.AreEqual(ConversationState.WaitingForOwner, _service.Get(id).State);
+        }
+
+        [TestMethod]
         public void MarkDone_PutsTheConversationInTheChangelog_WithTheGivenText()
         {
             var id = StartAndDeliver();

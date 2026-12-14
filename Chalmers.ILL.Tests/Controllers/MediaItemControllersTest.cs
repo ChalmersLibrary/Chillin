@@ -9,6 +9,7 @@ using Chalmers.ILL.MediaItems;
 using Chalmers.ILL.Models;
 using Chalmers.ILL.Models.Mail;
 using Chalmers.ILL.OrderItems;
+using Chalmers.ILL.Tests.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Chalmers.ILL.Models.OrderItemModel;
 
@@ -49,12 +50,73 @@ namespace Chalmers.ILL.Tests.Controllers
             Assert.IsInstanceOfType(result, typeof(FileResult));
         }
 
+        // Attachments come from incoming mail and from ImportFromUrl, so their stored Content-Type is
+        // chosen by someone outside the library. Only a short list of types may be shown in the
+        // browser; everything else is handed out as a download, and the browser must never sniff.
+
+        [DataTestMethod]
+        [DataRow("application/pdf", "application/pdf")]
+        [DataRow("APPLICATION/PDF", "application/pdf")]
+        [DataRow("image/png", "image/png")]
+        [DataRow("image/jpeg", "image/jpeg")]
+        [DataRow("image/gif", "image/gif")]
+        [DataRow("text/plain; charset=utf-8", "text/plain; charset=utf-8")]
+        public void GetMediaItem_SafeType_IsShownInline(string stored, string served)
+        {
+            var (result, response) = GetMediaItemWith(stored, "artikel.pdf");
+
+            Assert.AreEqual(served, result.ContentType);
+            StringAssert.StartsWith(response.Headers["Content-Disposition"].ToString(), "inline");
+            Assert.AreEqual("nosniff", response.Headers["X-Content-Type-Options"].ToString());
+        }
+
+        [DataTestMethod]
+        [DataRow("text/html")]
+        [DataRow("text/html; charset=utf-8")]
+        [DataRow("image/svg+xml")]
+        [DataRow("application/xhtml+xml")]
+        [DataRow("text/xml")]
+        [DataRow("application/octet-stream")]
+        [DataRow("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+        [DataRow("not a media type")]
+        [DataRow("")]
+        [DataRow(null)]
+        public void GetMediaItem_OtherType_IsDownloadedAsOctetStream(string stored)
+        {
+            var (result, response) = GetMediaItemWith(stored, "artikel.pdf");
+
+            Assert.AreEqual("application/octet-stream", result.ContentType);
+            StringAssert.StartsWith(response.Headers["Content-Disposition"].ToString(), "attachment");
+            Assert.AreEqual("nosniff", response.Headers["X-Content-Type-Options"].ToString());
+        }
+
+        [TestMethod]
+        public void GetMediaItem_NonAsciiName_KeepsTheNameForTheBrowser()
+        {
+            var (_, response) = GetMediaItemWith("application/pdf", "Ärende åäö.pdf");
+
+            var disposition = response.Headers["Content-Disposition"].ToString();
+            StringAssert.Contains(disposition, "filename*=UTF-8''%C3%84rende%20%C3%A5%C3%A4%C3%B6.pdf");
+        }
+
+        private static (FileStreamResult, HttpResponse) GetMediaItemWith(string contentType, string name)
+        {
+            var item = new MediaItemModel { Name = name, Data = new MemoryStream(new byte[] { 1, 2, 3 }), ContentType = contentType };
+            var controller = new MediaItemSurfaceController(new StubMediaItemManager(getOne: item));
+            SetHttpContext(controller);
+
+            var result = controller.GetMediaItem("123") as FileStreamResult;
+
+            Assert.IsNotNull(result, "expected a file, not a JSON error");
+            return (result, controller.Response);
+        }
+
         // --- ImportDocumentSurfaceController ---
 
         [TestMethod]
         public void ImportFromData_EmptyFilename_ReturnsError()
         {
-            var controller = new ImportDocumentSurfaceController(new StubOrderItemManager(), new StubMediaItemManager(create: null));
+            var controller = new ImportDocumentSurfaceController(new StubOrderItemManager(), new StubMediaItemManager(create: null), new DocumentDownloader());
             SetHttpContext(controller);
 
             var result = controller.ImportFromData(1, "", "data:application/pdf;base64,AAAA") as JsonResult;
@@ -68,7 +130,7 @@ namespace Chalmers.ILL.Tests.Controllers
         public void ImportFromData_ValidData_ReturnsSuccessWithMediaItemId()
         {
             var saved = new MediaItemModel { Id = "media-1", Url = "http://example.com/doc.pdf" };
-            var controller = new ImportDocumentSurfaceController(new StubOrderItemManager(), new StubMediaItemManager(create: saved));
+            var controller = new ImportDocumentSurfaceController(new StubOrderItemManager(), new StubMediaItemManager(create: saved), new DocumentDownloader());
             SetHttpContext(controller);
 
             // "data:application/pdf;base64,AAAA" splits on "base64[;,]" into ["data:application/pdf;", "AAAA"]
@@ -78,6 +140,142 @@ namespace Chalmers.ILL.Tests.Controllers
             var data = (ResultResponse)result.Value;
             Assert.IsTrue(data.Success);
             StringAssert.Contains(data.Message, "media-1");
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_PdfUrl_SavesDocumentNamedAfterTheUrl()
+        {
+            using var server = new LocalHttpServer(r => new LocalHttpServer.Response { Body = "%PDF-1.4", ContentType = "application/pdf" });
+            var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+            var controller = NewImportController(media);
+
+            var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, server.BaseAddress + "/files/artikel.pdf")).Value;
+
+            Assert.IsTrue(data.Success, data.Message);
+            Assert.AreEqual("artikel.pdf", media.CreatedName);
+            Assert.AreEqual("application/pdf", media.CreatedContentType);
+            Assert.AreEqual("%PDF-1.4", media.CreatedData);
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_OtherUrl_TakesNameFromContentDisposition()
+        {
+            using var server = new LocalHttpServer(r => new LocalHttpServer.Response
+            {
+                Body = "text",
+                ContentType = "text/plain",
+                Headers = new[] { ("Content-Disposition", "attachment; filename=\"lan.txt\"") },
+            });
+            var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+            var controller = NewImportController(media);
+
+            var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, server.BaseAddress + "/download?id=7")).Value;
+
+            Assert.IsTrue(data.Success, data.Message);
+            Assert.AreEqual("lan.txt", media.CreatedName);
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_Redirect_IsFollowedAndNamedAfterTheTarget()
+        {
+            LocalHttpServer server = null;
+            server = new LocalHttpServer(r => r.Path == "/start.pdf"
+                ? new LocalHttpServer.Response { Status = 302, Body = "", Headers = new[] { ("Location", server.BaseAddress + "/slut.pdf") } }
+                : new LocalHttpServer.Response { Body = "%PDF", ContentType = "application/pdf" });
+            using (server)
+            {
+                var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+                var controller = NewImportController(media);
+
+                var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, server.BaseAddress + "/start.pdf")).Value;
+
+                Assert.IsTrue(data.Success, data.Message);
+                Assert.AreEqual("slut.pdf", media.CreatedName);
+            }
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_NoName_ReturnsErrorAndSavesNothing()
+        {
+            using var server = new LocalHttpServer(r => new LocalHttpServer.Response { Body = "<html></html>", ContentType = "text/html" });
+            var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+            var controller = NewImportController(media);
+
+            var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, server.BaseAddress + "/page")).Value;
+
+            Assert.IsFalse(data.Success);
+            Assert.IsNull(media.CreatedName);
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_ServerError_ReturnsError()
+        {
+            using var server = new LocalHttpServer(r => new LocalHttpServer.Response { Status = 404, Body = "" });
+            var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+            var controller = NewImportController(media);
+
+            var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, server.BaseAddress + "/saknas.pdf")).Value;
+
+            Assert.IsFalse(data.Success);
+            Assert.IsNull(media.CreatedName);
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_DefaultDownloader_FetchesOnlyFromPublicAddresses()
+        {
+            using var server = new LocalHttpServer(r => new LocalHttpServer.Response { Body = "%PDF", ContentType = "application/pdf" });
+            var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+            var controller = NewImportController(media, new DocumentDownloader());
+
+            var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, server.BaseAddress + "/artikel.pdf")).Value;
+
+            Assert.IsFalse(data.Success);
+            Assert.IsTrue(server.Requests.IsEmpty);
+        }
+
+        [TestMethod]
+        public void ImportFromUrl_OtherScheme_ReturnsError()
+        {
+            var media = new StubMediaItemManager(create: new MediaItemModel { Id = "media-1", Url = "/media/1" });
+            var controller = NewImportController(media);
+
+            var data = (ResultResponse)((JsonResult)controller.ImportFromUrl(42, "file:///etc/hostname.txt")).Value;
+
+            Assert.IsFalse(data.Success);
+            Assert.IsNull(media.CreatedName);
+        }
+
+        [DataTestMethod]
+        [DataRow("129.16.71.10", true)]
+        [DataRow("8.8.8.8", true)]
+        [DataRow("2001:6b0:2:2::1", true)]
+        [DataRow("127.0.0.1", false)]
+        [DataRow("10.1.2.3", false)]
+        [DataRow("172.16.0.1", false)]
+        [DataRow("172.31.255.255", false)]
+        [DataRow("192.168.1.1", false)]
+        [DataRow("169.254.169.254", false)]
+        [DataRow("100.64.0.1", false)]
+        [DataRow("0.0.0.0", false)]
+        [DataRow("255.255.255.255", false)]
+        [DataRow("::1", false)]
+        [DataRow("::", false)]
+        [DataRow("fe80::1", false)]
+        [DataRow("fd00::1", false)]
+        [DataRow("::ffff:127.0.0.1", false)]
+        [DataRow("::ffff:129.16.71.10", true)]
+        public void DocumentDownloader_IsPublic(string address, bool expected)
+        {
+            Assert.AreEqual(expected, DocumentDownloader.IsPublic(System.Net.IPAddress.Parse(address)));
+        }
+
+        private static ImportDocumentSurfaceController NewImportController(StubMediaItemManager media, DocumentDownloader downloader = null)
+        {
+            // The tests' server is on 127.0.0.1, which the default downloader does not contact.
+            downloader ??= new DocumentDownloader(address => System.Net.IPAddress.IsLoopback(address));
+            var controller = new ImportDocumentSurfaceController(new StubOrderItemManager(), media, downloader);
+            SetHttpContext(controller);
+            return controller;
         }
 
         private static void SetHttpContext(Controller controller)
@@ -102,8 +300,15 @@ namespace Chalmers.ILL.Tests.Controllers
             }
 
             public MediaItemModel GetOne(string id) => _getOne;
-            public MediaItemModel CreateMediaItem(string name, int orderItemNodeId, string orderId, Stream data, string contentType) => _create;
-            public IList<MediaItemIdAndOrderItemId> DeleteOlderThan(DateTime date) => new List<MediaItemIdAndOrderItemId>();
+            public string CreatedName, CreatedContentType, CreatedData;
+            public MediaItemModel CreateMediaItem(string name, int orderItemNodeId, string orderId, Stream data, string contentType)
+            {
+                CreatedName = name;
+                CreatedContentType = contentType;
+                using (var reader = new StreamReader(data)) CreatedData = reader.ReadToEnd();
+                return _create;
+            }
+            public IList<MediaItemIdAndOrderItemId> DeleteOlderThan(DateTime date, Func<MediaItemIdAndOrderItemId, bool> unlink = null) => new List<MediaItemIdAndOrderItemId>();
         }
 
         class StubOrderItemManager : IOrderItemManager

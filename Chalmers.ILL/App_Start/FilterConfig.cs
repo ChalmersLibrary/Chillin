@@ -19,8 +19,16 @@ namespace Chalmers.ILL
         // RequiresOrderLockFilter adds a third, orthogonal restriction: an action explicitly
         // marked [RequiresOrderLock] is blocked if the order it targets is locked by a different
         // member - see that file for why this was needed.
+        //
+        // AutoValidateAntiforgeryToken (2026-12-14): every POST/PUT/DELETE must carry the
+        // antiforgery token - forms through @Html.AntiForgeryToken(), jQuery calls through the
+        // RequestVerificationToken header set in _AntiforgeryAjax.cshtml. GETs are not checked,
+        // so actions that change something must not be GETs. Opted out with [IgnoreAntiforgeryToken]:
+        // calls that come from outside a page (cron, the Claudeborgen agent API, the circulation
+        // scans) and the error page.
         public static void RegisterGlobalFilters(MvcOptions options)
         {
+            options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
             options.Filters.Add(new AuthorizeFilter());
             options.Filters.Add(new ViewerReadOnlyFilter());
             options.Filters.Add(new RequiresOrderLockFilter());

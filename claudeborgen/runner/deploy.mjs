@@ -9,6 +9,7 @@
 // else can see.
 import { parseArgs } from "node:util";
 import { loadDeployConfig } from "./lib/config.mjs";
+import { notOnGitHubReason } from "./lib/deployments.mjs";
 import { run } from "./lib/exec.mjs";
 import { createWorkspace, redact } from "./lib/workspace.mjs";
 
@@ -22,10 +23,9 @@ if (!config.deployGitUrl) {
 
 const git = (...args) => run("git", args, { cwd: config.projectRoot, timeoutMs: 5 * 60 * 1000 });
 const head = (await git("rev-parse", "HEAD")).stdout.trim();
-await git("fetch", "--quiet", "origin");
-const onGitHub = (await git("branch", "-r", "--contains", head)).stdout.trim();
-if (!onGitHub) {
-  console.error(`${head.slice(0, 10)} finns inte på GitHub än - pusha dit först.`);
+const notOnGitHub = await notOnGitHubReason(git, head, config);
+if (notOnGitHub) {
+  console.error(notOnGitHub);
   process.exit(1);
 }
 

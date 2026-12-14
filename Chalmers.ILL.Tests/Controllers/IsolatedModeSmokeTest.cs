@@ -164,6 +164,60 @@ namespace Chalmers.ILL.Tests.Controllers
         }
 
         [TestMethod]
+        public async Task UnhandledError_InProduction_ShowsTheErrorPage()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string> { ["ASPNETCORE_ENVIRONMENT"] = "Production" }, seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            var page = await client.GetAsync("/OrderItemSurface/RenderOrderItem?nodeId=987654");
+            Assert.AreEqual(HttpStatusCode.InternalServerError, page.StatusCode);
+            StringAssert.Contains(await page.Content.ReadAsStringAsync(), "Något gick fel");
+
+            using var ajax = new HttpRequestMessage(HttpMethod.Get, "/OrderItemSurface/RenderOrderItem?nodeId=987654");
+            ajax.Headers.Add("X-Requested-With", "XMLHttpRequest");
+            var json = await client.SendAsync(ajax);
+            Assert.AreEqual(HttpStatusCode.InternalServerError, json.StatusCode);
+            StringAssert.Contains(await json.Content.ReadAsStringAsync(), "\"Success\":false");
+        }
+
+        [TestMethod]
+        public async Task Login_FollowsTheAccountInMembersJson()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+            var membersPath = Path.Combine(factory.Services.GetRequiredService<Chalmers.ILL.Configuration.IChillinConfiguration>().DataPath, "members.json");
+
+            Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/bestaellningar")).StatusCode);
+
+            // An account without roles sees nothing (ViewerReadOnlyFilter).
+            MemberFileStore.Update(membersPath, accounts => accounts[0].Roles = new List<string>());
+            var roleless = await client.GetAsync("/bestaellningar");
+            Assert.AreEqual(HttpStatusCode.Found, roleless.StatusCode);
+            StringAssert.Contains(roleless.Headers.Location.ToString(), "AccessDenied");
+
+            MemberFileStore.Update(membersPath, accounts => accounts.Clear());
+            var removed = await client.GetAsync("/bestaellningar");
+            Assert.AreEqual(HttpStatusCode.Found, removed.StatusCode);
+            StringAssert.Contains(removed.Headers.Location.ToString(), "ChalmersILLLoginPage");
+        }
+
+        [TestMethod]
+        public async Task NotificationHub_Negotiate_NeedsLogin()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            var anonymous = await client.PostAsync("/notificationHub/negotiate?negotiateVersion=1", null);
+            Assert.AreNotEqual(HttpStatusCode.OK, anonymous.StatusCode);
+
+            await LoginAsSuperAdminAsync(client);
+            var loggedIn = await client.PostAsync("/notificationHub/negotiate?negotiateVersion=1", null);
+            Assert.AreEqual(HttpStatusCode.OK, loggedIn.StatusCode);
+        }
+
+        [TestMethod]
         public async Task LoginPage_Unauthenticated_RendersSuccessfully()
         {
             using var factory = CreateFactory();
@@ -324,12 +378,40 @@ namespace Chalmers.ILL.Tests.Controllers
                     ["logsSerialized"] = "[]"
                 })
             };
+            await AddPageTokenAsync(client, request);
             var response = await client.SendAsync(request);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
             var body = await response.Content.ReadAsStringAsync();
             StringAssert.Contains(body, "\"Success\":true", "Response should use the PascalCase property name chalmers.ill.js actually reads (json.Success).");
             Assert.IsFalse(body.Contains("\"success\""), "Response must not use camelCase - the client never reads json.success and would silently treat this as a failure.");
+        }
+
+        [TestMethod]
+        public async Task Write_WithoutThePageToken_IsRefused()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            var response = await client.PostAsync("/OrderItemAnonymizationSurface/Anonymize", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["nodeId"] = "1",
+                ["reference"] = "ska inte sparas",
+                ["logsSerialized"] = "[]"
+            }));
+
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        // What chalmers.ill.js sends with every request: the token from the page's meta tag
+        // (Views/Partials/_AntiforgeryAjax.cshtml) as a header.
+        private static async Task AddPageTokenAsync(HttpClient client, HttpRequestMessage request)
+        {
+            var html = await client.GetStringAsync("/");
+            var token = Regex.Match(html, "name=\"request-verification-token\" content=\"([^\"]+)\"").Groups[1].Value;
+            Assert.AreNotEqual("", token, "the start page should carry the token");
+            request.Headers.Add("RequestVerificationToken", token);
         }
 
         // Shared by both view-rendering regression tests above - DevDataSeeder (fas 10) always
@@ -545,6 +627,7 @@ namespace Chalmers.ILL.Tests.Controllers
                     ["purchasedMaterialId"] = "-1"
                 })
             };
+            await AddPageTokenAsync(client, request);
             var response = await client.SendAsync(request);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);

@@ -9,7 +9,7 @@ namespace Chalmers.ILL.Mail
 {
     public interface IMailWebApi
     {
-        void ConnectToExchangeService(string username, string password);
+        void ConnectToMailService();
         List<MailQueueModel> ReadMailQueue();
         void DeleteOldMessagesFromFolder(string folder, DateTime oldLimit);
         string ArchiveMailMessage(MailQueueModel mqm);

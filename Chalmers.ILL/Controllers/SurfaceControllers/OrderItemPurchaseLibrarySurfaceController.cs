@@ -30,7 +30,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// <param name="orderNodeId">OrderItem Node Id</param>
         /// <param name="purchaseLibraryId">Purchase library</param>
         /// <returns>MVC ActionResult with JSON</returns>
-        [HttpGet]
+        [HttpPost]
         [RequiresOrderLock(Parameter = "orderNodeId")]
         public ActionResult SetOrderItemPurchaseLibrary(int orderNodeId, PurchaseLibraries purchaseLibrary)
         {

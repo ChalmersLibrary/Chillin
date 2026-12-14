@@ -42,7 +42,10 @@ namespace Chalmers.ILL
             var interim = services.BuildServiceProvider();
             var config = interim.GetRequiredService<IChillinConfiguration>();
 
-            services.AddSingleton(new HttpClient());
+            // One client for the app's lifetime, but its connections are renewed now and then, so
+            // a changed DNS record (Graph, FOLIO, PDB) is picked up without a restart.
+            var httpClient = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+            services.AddSingleton(httpClient);
 
             // Isolerat läge (fas 6, isolerat läge steg A): every integration seam is registered by
             // one branch or the other, never both, and never conditionally past this point - see
@@ -55,7 +58,7 @@ namespace Chalmers.ILL
             }
             else
             {
-                RegisterLiveSeams(services, config);
+                RegisterLiveSeams(services, config, httpClient);
             }
 
             services.AddTransient<ISourceFactory, ChalmersSourceFactory>();
@@ -75,6 +78,7 @@ namespace Chalmers.ILL
             services.AddTransient<IChillinTextRepository, FileChillinTextRepository>();
             // Attachments are files under DataPath too, in both modes - Blob Storage is gone.
             services.AddTransient<IMediaItemManager, FileMediaItemManager>();
+            services.AddSingleton(new DocumentDownloader());
 
             // Rebuild now that the seam registrations above exist, so the resolves below can
             // construct their dependencies.
@@ -95,8 +99,10 @@ namespace Chalmers.ILL
             var membersPath = Path.Combine(config.DataPath, "members.json");
             services.AddSingleton(_ => new FileMembershipProvider(
                 () => MemberFileStore.Load(membersPath),
-                accounts => MemberFileStore.Save(accounts, membersPath)));
+                mutate => MemberFileStore.Update(membersPath, mutate)));
             services.AddSingleton(_ => new FileRoleProvider(() => MemberFileStore.Load(membersPath)));
+            services.AddSingleton(new LoginThrottle());
+            services.AddSingleton(new MemberSessionValidator(() => MemberFileStore.Load(membersPath), () => MemberFileStore.Version));
 
             // Create all our singleton type instances.
             var mailService = new MailService(mediaItemManager, mailWebApi, config);
@@ -116,7 +122,7 @@ namespace Chalmers.ILL
             services.AddSingleton<IMemberInfoManager>(new MemberInfoManager());
             services.AddSingleton<IMemberAdminService>(new MemberAdminService(
                 () => MemberFileStore.Load(membersPath),
-                accounts => MemberFileStore.Save(accounts, membersPath)));
+                mutate => MemberFileStore.Update(membersPath, mutate)));
             services.AddSingleton<IOrderItemManager>(orderItemManager);
             services.AddSingleton<IAutomaticMailSendingEngine>(new AutomaticMailSendingEngine(orderItemSearcher, templateService, orderItemManager, mailService));
             services.AddSingleton<IMailService>(mailService);
@@ -128,7 +134,7 @@ namespace Chalmers.ILL
             // fake, so all patron-shaped lookups agree on one small table.
             services.AddSingleton<IPatronDataProvider>(config.Isolated
                 ? (IPatronDataProvider)affiliationDataProvider
-                : new FolioPatronDataProvider(templateService, affiliationDataProvider, folioConnection));
+                : new FolioPatronDataProvider(templateService, affiliationDataProvider, folioConnection, httpClient));
 
             RegisterClaudeborgen(services, interim.GetRequiredService<IConfiguration>(), config,
                 interim.GetService<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>()?.ContentRootPath ?? AppContext.BaseDirectory);
@@ -157,14 +163,16 @@ namespace Chalmers.ILL
             services.AddSingleton<IClaudeborgenHost>(sp => new ChillinClaudeborgenHost(sp.GetRequiredService<IMemberInfoManager>()));
         }
 
-        private static void RegisterLiveSeams(IServiceCollection services, IChillinConfiguration config)
+        private static void RegisterLiveSeams(IServiceCollection services, IChillinConfiguration config, HttpClient httpClient)
         {
             // EWS is gone (fas 8) - Graph is the only mail path now, see designbeslut in CLAUDE.md.
             services.AddTransient<IMailWebApi, MicrosoftGraphMailWebApi>();
             services.AddTransient<IAffiliationDataProvider, PdbAffiliationDataProvider>();
             services.AddTransient<IPersonDataProvider, PdbPersonDataProvider>();
 
-            services.AddSingleton<IFolioConnection>(new FolioConnection(config)); // Singleton to reuse tokens between calls
+            // An instance, not a factory: Bootstrapper builds more than one ServiceProvider, and a
+            // factory singleton would give each its own connection (and token).
+            services.AddSingleton<IFolioConnection>(new FolioConnection(config, httpClient));
             services.AddTransient<IFolioItemService, FolioItemService>();
             services.AddTransient<IFolioRepository, FolioRepository>();
             services.AddTransient<IFolioService, FolioService>();

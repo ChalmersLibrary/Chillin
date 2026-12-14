@@ -11,20 +11,16 @@ namespace Chalmers.ILL.Members
     // effect immediately without an app restart.
     public class MemberAdminService : IMemberAdminService
     {
-        // Same IdentityV2-compatibility hasher as FileMembershipProvider - see the comment there.
-        private static readonly PasswordHasher<MemberAccount> _hasher =
-            new PasswordHasher<MemberAccount>(Options.Create(new PasswordHasherOptions
-            {
-                CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
-            }));
+        private static readonly PasswordHasher<MemberAccount> _hasher = MemberPasswords.Hasher;
 
         private readonly Func<List<MemberAccount>> _load;
-        private readonly Action<List<MemberAccount>> _save;
+        private readonly Action<Action<List<MemberAccount>>> _update;
 
-        public MemberAdminService(Func<List<MemberAccount>> load, Action<List<MemberAccount>> save)
+        // update: read, change and write the accounts as one step (MemberFileStore.Update).
+        public MemberAdminService(Func<List<MemberAccount>> load, Action<Action<List<MemberAccount>>> update)
         {
             _load = load;
-            _save = save;
+            _update = update;
         }
 
         public List<MemberAccount> GetAllMembers() => _load();
@@ -36,17 +32,18 @@ namespace Chalmers.ILL.Members
             if (string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("Lösenord saknas.");
 
-            var accounts = _load();
-            if (accounts.Any(a => IsMatch(a, login)))
-                throw new InvalidOperationException($"Kontot \"{login}\" finns redan.");
-
-            accounts.Add(new MemberAccount
+            _update(accounts =>
             {
-                Login = login,
-                PasswordHash = _hasher.HashPassword(null, password),
-                Roles = roles ?? new List<string>()
+                if (accounts.Any(a => IsMatch(a, login)))
+                    throw new InvalidOperationException($"Kontot \"{login}\" finns redan.");
+
+                accounts.Add(new MemberAccount
+                {
+                    Login = login,
+                    PasswordHash = _hasher.HashPassword(null, password),
+                    Roles = roles ?? new List<string>()
+                });
             });
-            _save(accounts);
         }
 
         public void SetPassword(string login, string newPassword)
@@ -54,26 +51,25 @@ namespace Chalmers.ILL.Members
             if (string.IsNullOrWhiteSpace(newPassword))
                 throw new ArgumentException("Lösenord saknas.");
 
-            var accounts = _load();
-            var account = FindOrThrow(accounts, login);
-            account.PasswordHash = _hasher.HashPassword(account, newPassword);
-            _save(accounts);
+            _update(accounts =>
+            {
+                var account = FindOrThrow(accounts, login);
+                account.PasswordHash = _hasher.HashPassword(account, newPassword);
+            });
         }
 
         public void SetRoles(string login, List<string> roles)
         {
-            var accounts = _load();
-            var account = FindOrThrow(accounts, login);
-            account.Roles = roles ?? new List<string>();
-            _save(accounts);
+            _update(accounts =>
+            {
+                var account = FindOrThrow(accounts, login);
+                account.Roles = roles ?? new List<string>();
+            });
         }
 
         public void DeleteMember(string login)
         {
-            var accounts = _load();
-            var account = FindOrThrow(accounts, login);
-            accounts.Remove(account);
-            _save(accounts);
+            _update(accounts => accounts.Remove(FindOrThrow(accounts, login)));
         }
 
         private static MemberAccount FindOrThrow(List<MemberAccount> accounts, string login)

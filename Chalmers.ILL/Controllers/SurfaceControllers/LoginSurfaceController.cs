@@ -17,11 +17,11 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
     [AllowAnonymous]
     public class LoginSurfaceController : Controller
     {
-        IMemberInfoManager _memberInfoManager;
         readonly Func<string, string, bool> _validateUser;
         readonly Func<string, IEnumerable<string>> _getRolesForUser;
         readonly Func<HttpContext, string, IEnumerable<string>, Task> _signIn;
         readonly IChillinConfiguration _config;
+        readonly LoginThrottle _throttle;
 
         // Without this attribute, ASP.NET Core's ActivatorUtilities can't tell this constructor
         // apart from the test-only one below (both have parameter types it could, in principle,
@@ -29,20 +29,20 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         // argument types" at the first real request - invisible to unit tests, which construct
         // the controller directly and never go through DI at all.
         [ActivatorUtilitiesConstructor]
-        public LoginSurfaceController(IMemberInfoManager memberInfoManager, FileMembershipProvider membershipProvider, FileRoleProvider roleProvider, IChillinConfiguration config)
-            : this(memberInfoManager, membershipProvider.ValidateUser, roleProvider.GetRolesForUser, SignInWithCookie, config)
+        public LoginSurfaceController(FileMembershipProvider membershipProvider, FileRoleProvider roleProvider, IChillinConfiguration config, LoginThrottle throttle)
+            : this(membershipProvider.ValidateUser, roleProvider.GetRolesForUser, SignInWithCookie, config, throttle)
         {
         }
 
         // Allows tests to control the membership/role outcome and avoid a real cookie sign-in,
         // without a configured Membership/Role provider.
-        public LoginSurfaceController(IMemberInfoManager memberInfoManager, Func<string, string, bool> validateUser, Func<string, IEnumerable<string>> getRolesForUser, Func<HttpContext, string, IEnumerable<string>, Task> signIn, IChillinConfiguration config)
+        public LoginSurfaceController(Func<string, string, bool> validateUser, Func<string, IEnumerable<string>> getRolesForUser, Func<HttpContext, string, IEnumerable<string>, Task> signIn, IChillinConfiguration config, LoginThrottle throttle = null)
         {
-            _memberInfoManager = memberInfoManager;
             _validateUser = validateUser;
             _getRolesForUser = getRolesForUser;
             _signIn = signIn;
             _config = config;
+            _throttle = throttle ?? new LoginThrottle();
         }
 
         // Was FormsAuthentication.SetAuthCookie(model.Login, false) plus a separate, live
@@ -74,34 +74,24 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             if (!ModelState.IsValid)
                 return Redirect(LoginPageUrl + "?error=invalid-model");
 
+            var address = HttpContext.Connection.RemoteIpAddress?.ToString();
+            if (_throttle.IsBlocked(address, model.Login))
+                return Redirect(LoginPageUrl + "?error=too-many-attempts");
+
             if (!_validateUser(model.Login, model.Password))
+            {
+                _throttle.Failed(address, model.Login);
                 return Redirect(LoginPageUrl + "?error=invalid-member");
+            }
+            _throttle.Succeeded(model.Login);
 
             var roles = _getRolesForUser(model.Login).ToList();
             await _signIn(HttpContext, model.Login, roles);
-            _memberInfoManager.AddMemberToCache(Response, StableMemberId(model.Login), model.Login, model.Login);
 
             var redirectUrl = roles.Any(r => string.Equals(r, "Desk", StringComparison.OrdinalIgnoreCase))
                 ? "/disk/?login=ok"
                 : _config.OrderListPageUrl + "?login=ok";
             return Redirect(redirectUrl);
-        }
-
-        // MemberAccount (Members/MemberAccount.cs) has no persisted numeric id - it never got one
-        // after the Umbraco member database (which had one) was replaced by members.json (fas 6).
-        // This was passing a literal 0 for every login instead, which every OrderItemSurfaceController
-        // lock comparison treats as "not a real member" (see e.g. ChalmersILLOrderListPage.cshtml's
-        // AsInt(...) != 0 check) - so a lock taken by anyone looked, to everyone else, like no lock
-        // at all. Deriving a stable id from the login name instead avoids a members.json migration
-        // (a numeric field defaulting to 0 for every existing manually-maintained entry would just
-        // recreate the same collision). SHA-256 rather than string.GetHashCode(), which is randomized
-        // per process since .NET Core and so isn't stable across requests/restarts. Case-insensitive
-        // to match FileMembershipProvider/MemberAdminService's login matching.
-        private static int StableMemberId(string login)
-        {
-            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(login.ToLowerInvariant()));
-            var id = BitConverter.ToInt32(hash, 0) & 0x7FFFFFFF;
-            return id == 0 ? 1 : id; // 0 is the "no member"/"unlocked" sentinel throughout the app
         }
     }
 }

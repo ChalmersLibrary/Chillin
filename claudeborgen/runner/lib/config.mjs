@@ -20,6 +20,8 @@ export const DEFAULTS = {
   maxRoundsPerConversationPerHour: 8,
   maxRoundsPerHour: 20,
   maxBudgetUsdPerDay: null,
+  // Where the guards above keep their counts between restarts (outside the repo).
+  guardsFile: "~/.claudeborgen/guards.json",
   pauseRetryMinutes: 30,
   heartbeatSeconds: 20,
   // Long polling: how long the app may hold a "anything to do?" request (max 30). The poll intervals

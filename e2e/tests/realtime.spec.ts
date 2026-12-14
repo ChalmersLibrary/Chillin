@@ -97,3 +97,36 @@ test.describe("realtime, across a restart", () => {
     });
   });
 });
+
+test.describe("realtime, follow-up date", () => {
+  test("RT-004: a new follow-up date reaches another window's list, so it sorts by the new date", async ({ ownApp, guard }) => {
+    guard.allow(/Successfully sent new order/);
+    const { page, newSession } = await ownApp();
+    const reference = await createOrderThroughMail(page, "e2e-rt-003");
+
+    const editor = new OrderListPage(page);
+    await editor.goto();
+    const watcherPage = await newSession("admin");
+    const watcher = new OrderListPage(watcherPage);
+    await watcher.goto();
+
+    const row = editor.row(reference);
+    await row.open();
+    await row.setType("Artikel"); // the follow-up date field only shows once the order has a type
+
+    const saved = page.waitForResponse((r) => r.url().includes("/LogItemSurface/WriteLogItem"));
+    await row.details.getByTestId("order-open-log-entry").click();
+    await page.getByTestId("log-entry-message").fill("logg-rt-003");
+    await page.locator("#followUpDate").fill("2030-01-02 10:00");
+    await page.getByTestId("log-entry-save").click();
+    expect((await saved).ok()).toBeTruthy();
+
+    // What the server renders for that date after a reload: .NET ticks.
+    const ticks = ((BigInt(Date.UTC(2030, 0, 2, 10, 0)) + 62135596800000n) * 10000n).toString();
+    await expect(watcher.row(reference).status, "the watching window's list kept the old date").toHaveAttribute("data-fud", ticks, {
+      timeout: 30_000,
+    });
+    await watcher.goto();
+    await expect(watcher.row(reference).status).toHaveAttribute("data-fud", ticks);
+  });
+});

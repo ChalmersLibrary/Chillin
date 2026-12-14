@@ -14,15 +14,12 @@ namespace Chalmers.ILL.Tests.Configuration
         public string BaseUrl { get; set; }
         public string CronServerIpAddress { get; set; }
 
-        public bool UseMicrosoftGraphMailService { get; set; }
         public string MicrosoftGraphApiUserId { get; set; }
         public string MicrosoftGraphApiEndpoint { get; set; }
         public string MicrosoftGraphAuthority { get; set; }
         public string MicrosoftGraphClientId { get; set; }
         public string MicrosoftGraphClientSecret { get; set; }
 
-        public string ChalmersIllExchangeLogin { get; set; }
-        public string ChalmersIllExchangePassword { get; set; }
         public string ChalmersIllSenderAddress { get; set; }
         public string ChalmersIllForwardingAddress { get; set; }
         public bool ChalmersIllArchiveProcessedMails { get; set; }
@@ -48,10 +45,6 @@ namespace Chalmers.ILL.Tests.Configuration
         public string ItemPermanentLoanTypeId { get; set; }
         public string ItemPermanentLoanTypeIdInHouse { get; set; }
 
-        public string PatronCacheSolrQueryUrl { get; set; }
-        public string PatronAffiliationSolrQueryUrl { get; set; }
-        public string PatronCacheSolrBasicAuthUsername { get; set; }
-        public string PatronCacheSolrBasicAuthPassword { get; set; }
 
         public string LibPSearchUrl { get; set; }
         public string LibPSearchApiKey { get; set; }

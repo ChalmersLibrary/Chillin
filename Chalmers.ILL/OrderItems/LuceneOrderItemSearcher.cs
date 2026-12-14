@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -88,6 +88,9 @@ namespace Chalmers.ILL.OrderItems
         private readonly string _localPath;
         private readonly string _backupPath;
         private readonly string _pendingPath;
+        // NodeIds whose index update failed in this process: the index lacks the change, so a
+        // sync must keep them in the pending list for the next start's CatchUp.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _failedWrites = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
         private readonly bool _rebuildInBackground;
         private readonly object _writeLock = new object();
         private readonly object _syncLock = new object();
@@ -105,11 +108,19 @@ namespace Chalmers.ILL.OrderItems
         // Background rebuild: orders changed while it runs, which it must not overwrite with the
         // older version it may have read from the file before the change.
         private volatile bool _rebuilding;
+        // A maintenance Rebuild is running: the index stays complete and committed meanwhile, but
+        // changes are noted in _changedDuringRebuild so the rebuild doesn't overwrite them.
+        private volatile bool _replacing;
         private volatile bool _rebuildFailed;
         private int _rebuildIndexed;
         private int _rebuildTotal;
         private readonly ConcurrentDictionary<string, bool> _changedDuringRebuild = new ConcurrentDictionary<string, bool>();
         private Task _rebuildTask = Task.CompletedTask;
+
+        // How long a failed background rebuild waits before trying again; the last delay repeats.
+        // Until it succeeds Status.Rebuilding stays true and the cron jobs wait (SystemSurfaceController),
+        // so it must not just give up until the next restart.
+        public TimeSpan[] RebuildRetryDelays { get; set; } = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15) };
 
         public LuceneOrderItemSearcher(IChillinConfiguration config) : this(config.DataPath, rebuildInBackground: true)
         {
@@ -163,7 +174,21 @@ namespace Chalmers.ILL.OrderItems
                 System.IO.Directory.Delete(_localPath, recursive: true);
             System.IO.Directory.CreateDirectory(_localPath);
 
-            var restored = Restore();
+            bool restored;
+            try
+            {
+                restored = Restore();
+            }
+            catch (Exception e)
+            {
+                // A damaged copy costs a rebuild, not the start.
+                _log.Error("Kopian av sökindexet i " + _backupPath + " gick inte att läsa - bygger om från orderfilerna.", e);
+                System.IO.Directory.Delete(_localPath, recursive: true);
+                System.IO.Directory.CreateDirectory(_localPath);
+                restored = false;
+            }
+            if (!restored)
+                ClearBackup();
 
             _snapshots = new SnapshotDeletionPolicy(new KeepOnlyLastCommitDeletionPolicy());
             var config = new IndexWriterConfig(Version, new OrderItemAnalyzer())
@@ -193,6 +218,18 @@ namespace Chalmers.ILL.OrderItems
             return (writer, searchers);
         }
 
+        // An unused copy goes before the rebuild starts: the new index begins again at the same file
+        // names (_0.cfs, ...), and SyncToBackup skips a file whose name and length already match.
+        // Within one index the names never repeat, so that check is only wrong for leftovers.
+        private void ClearBackup()
+        {
+            foreach (var file in new DirectoryInfo(_backupPath).GetFiles())
+            {
+                if (file.Name != IndexWriter.WRITE_LOCK_NAME)
+                    file.Delete();
+            }
+        }
+
         // Copies the last commit in DataPath/search-index to local disk, if it's there and built
         // by this SchemaVersion.
         private bool Restore()
@@ -216,6 +253,9 @@ namespace Chalmers.ILL.OrderItems
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var file in commit.GetFiles(backup, true))
                 File.Copy(Path.Combine(_backupPath, file), Path.Combine(_localPath, file));
+            // Opening it reads every segment's header: a damaged copy fails here, not at the first search.
+            using (var local = FSDirectory.Open(_localPath))
+            using (DirectoryReader.Open(local)) { }
             _log.Info($"Sökindexet återställt från {_backupPath} på {sw.Elapsed.TotalSeconds:F1} s.");
             return true;
         }
@@ -257,6 +297,24 @@ namespace Chalmers.ILL.OrderItems
 
         private void RebuildFromFiles(IndexWriter writer, SearcherManager searchers)
         {
+            for (var attempt = 0; ; attempt++)
+            {
+                if (TryRebuildFromFiles(writer, searchers))
+                    return;
+
+                var delay = RebuildRetryDelays[Math.Min(attempt, RebuildRetryDelays.Length - 1)];
+                _log.Warn($"Försöker bygga sökindexet igen om {delay.TotalSeconds:F0} s.");
+                if (_closing.Token.WaitHandle.WaitOne(delay))
+                    return;
+                _rebuildFailed = false;
+                _rebuildIndexed = 0;
+            }
+        }
+
+        // True when done (or cancelled at shutdown); false when a background rebuild failed and
+        // should be tried again. A foreground rebuild (tests, the migration tool) throws instead.
+        private bool TryRebuildFromFiles(IndexWriter writer, SearcherManager searchers)
+        {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
@@ -286,17 +344,20 @@ namespace Chalmers.ILL.OrderItems
                 searchers.MaybeRefreshBlocking();
                 _log.Info($"Sökindexet byggt: {_rebuildIndexed} ordrar på {sw.Elapsed.TotalSeconds:F0} s.");
                 SyncToBackup();
+                return true;
             }
             catch (OperationCanceledException) when (_closing.IsCancellationRequested)
             {
                 _log.Info("Ombyggnaden av sökindexet avbröts när appen stängdes.");
+                return true;
             }
             catch (Exception e) when (_rebuildInBackground)
             {
-                // Searches keep the orders indexed so far; the next start rebuilds again, since
-                // no copy was written.
+                // Searches keep the orders indexed so far; RebuildFromFiles tries again. Orders
+                // already indexed are simply indexed again (UpdateDocument).
                 _rebuildFailed = true;
                 _log.Error("Ombyggnaden av sökindexet misslyckades.", e);
+                return false;
             }
         }
 
@@ -306,35 +367,76 @@ namespace Chalmers.ILL.OrderItems
 
         public void Deleted(OrderItemModel item) => Write(item.NodeId, (w, term) => w.DeleteDocuments(term));
 
-        // Replaces the whole index with these orders, and syncs the copy. Searches keep seeing the
-        // old index until the new one is committed.
+        // Replaces the whole index with these orders, and syncs the copy. The orders are updated
+        // one at a time under the write lock, and those no longer in the source removed at the end:
+        // searches see every order throughout, and saving an order never waits for the reading
+        // (minutes on the App Service disk). An order saved meanwhile keeps that change.
         public int Rebuild(IEnumerable<OrderItemModel> items)
         {
             EnsureOpen();
-            if (_rebuilding)
-                throw new InvalidOperationException("Sökindexet byggs redan om.");
-
-            var count = 0;
             lock (_writeLock)
             {
-                try
+                if (_rebuilding || _replacing)
+                    throw new InvalidOperationException("Sökindexet byggs redan om.");
+                _replacing = true;
+                _changedDuringRebuild.Clear();
+            }
+
+            var seen = new HashSet<string>();
+            try
+            {
+                foreach (var item in items)
                 {
-                    Writer.DeleteAll();
-                    foreach (var item in items)
+                    var id = item.NodeId.ToString(CultureInfo.InvariantCulture);
+                    var doc = ToDocument(item);
+                    lock (_writeLock)
                     {
-                        Writer.AddDocument(ToDocument(item));
-                        count++;
+                        if (!_changedDuringRebuild.ContainsKey(id))
+                            Writer.UpdateDocument(new Term(IdField, id), doc);
                     }
-                    Commit(Writer);
+                    seen.Add(id);
                 }
-                catch (Exception e)
+
+                lock (_writeLock)
                 {
-                    throw new OrderItemSearchIndexingException("Failed to rebuild the search index.", e);
+                    foreach (var id in IndexedIds(Writer).Where(id => !seen.Contains(id) && !_changedDuringRebuild.ContainsKey(id)))
+                        Writer.DeleteDocuments(new Term(IdField, id));
+                    Commit(Writer);
+                    Searchers.MaybeRefreshBlocking();
                 }
-                Searchers.MaybeRefreshBlocking();
+            }
+            catch (Exception e)
+            {
+                throw new OrderItemSearchIndexingException("Failed to rebuild the search index.", e);
+            }
+            finally
+            {
+                lock (_writeLock)
+                {
+                    _replacing = false;
+                    _changedDuringRebuild.Clear();
+                }
             }
             SyncToBackup();
-            return count;
+            return seen.Count;
+        }
+
+        // Every NodeId in the index, including uncommitted changes. Called under _writeLock.
+        private static List<string> IndexedIds(IndexWriter writer)
+        {
+            var ids = new List<string>();
+            var fields = new HashSet<string> { IdField };
+            using var reader = DirectoryReader.Open(writer, applyAllDeletes: true);
+            foreach (var leaf in reader.Leaves)
+            {
+                var live = leaf.AtomicReader.LiveDocs;
+                for (var doc = 0; doc < leaf.AtomicReader.MaxDoc; doc++)
+                {
+                    if (live == null || live.Get(doc))
+                        ids.Add(leaf.AtomicReader.Document(doc, fields).Get(IdField));
+                }
+            }
+            return ids;
         }
 
         private void Write(int nodeId, Action<IndexWriter, Term> change)
@@ -349,12 +451,19 @@ namespace Chalmers.ILL.OrderItems
                     File.AppendAllText(_pendingPath, id + "\n");
                     change(Writer, new Term(IdField, id));
                     if (_rebuilding)
+                    {
                         _changedDuringRebuild[id] = true; // the rebuild's final commit includes it
+                    }
                     else
+                    {
+                        if (_replacing)
+                            _changedDuringRebuild[id] = true;
                         Commit(Writer);
+                    }
                 }
                 catch (Exception e)
                 {
+                    _failedWrites[id] = true;
                     throw new OrderItemSearchIndexingException("Failed to update the search index.", e);
                 }
                 Searchers.MaybeRefreshBlocking();
@@ -445,7 +554,9 @@ namespace Chalmers.ILL.OrderItems
                     if (File.Exists(_pendingPath))
                     {
                         var all = File.ReadAllBytes(_pendingPath);
-                        File.WriteAllBytes(_pendingPath, all.Skip((int)Math.Min(pendingCovered, all.Length)).ToArray());
+                        var failed = string.Concat(_failedWrites.Keys.Select(id => id + "\n"));
+                        File.WriteAllBytes(_pendingPath, System.Text.Encoding.ASCII.GetBytes(failed)
+                            .Concat(all.Skip((int)Math.Min(pendingCovered, all.Length))).ToArray());
                     }
                 }
             }

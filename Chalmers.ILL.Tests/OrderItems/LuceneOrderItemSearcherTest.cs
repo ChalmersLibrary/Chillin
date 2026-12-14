@@ -1,3 +1,5 @@
+using System.Threading.Tasks;
+using System.Threading;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -546,6 +548,113 @@ namespace Chalmers.ILL.Tests.OrderItems
             CollectionAssert.AreEquivalent(new[] { 100, 101 }, restored.Search("*").Select(o => o.NodeId).ToList());
         }
 
+        private sealed class UnserializableOrder : OrderItemModel
+        {
+            public string Boom => throw new IOException("simulated index write failure");
+        }
+
+        // The order file is saved but the index update fails. A later sync must not drop the
+        // order from the pending list, or the next start never catches it up.
+        [TestMethod]
+        public void FailedWrite_StaysPendingThroughLaterSyncs_AndIsCaughtUpAtTheNextStart()
+        {
+            var dataPath = NewDataPath();
+            var searcher = CreateSearcher(dataPath);
+            searcher.EnsureOpen();
+            WriteOrderFile(dataPath, NewOrder(7, status: "Ny"));
+            Assert.ThrowsException<OrderItemSearchIndexingException>(() => searcher.Added(new UnserializableOrder { NodeId = 7 }));
+
+            var later = NewOrder(8, status: "Ny");
+            WriteOrderFile(dataPath, later);
+            searcher.Added(later);
+            searcher.SyncToBackup();
+
+            CollectionAssert.Contains(File.ReadAllLines(PendingPath(dataPath)), "7");
+            var restarted = CreateSearcher(CopyAsIfCrashedNow(dataPath));
+            CollectionAssert.AreEquivalent(new[] { 7, 8 }, restarted.Search("*").Select(o => o.NodeId).ToList());
+        }
+
+        // A copy that can't be restored (another schema version, or a half-written one without its
+        // segments file) is rebuilt from the order files - and the new index starts over at the same
+        // file names. The sync must not keep a leftover just because its name and length match.
+        [TestMethod]
+        public void RebuildAfterAnUnusableCopy_LeftoversWithTheSameNamesAreReplaced()
+        {
+            var reference = NewDataPath();
+            var dataPath = NewDataPath();
+            foreach (var path in new[] { reference, dataPath })
+                for (var i = 1; i <= 5; i++)
+                    WriteOrderFile(path, NewOrder(i, status: "Ny"));
+
+            var first = CreateSearcher(reference);
+            first.EnsureOpen();
+            first.SyncToBackup();
+            Directory.CreateDirectory(BackupPath(dataPath));
+            foreach (var file in new DirectoryInfo(BackupPath(reference)).GetFiles().Where(f => !f.Name.StartsWith("segments") && f.Name != "write.lock"))
+                File.WriteAllBytes(Path.Combine(BackupPath(dataPath), file.Name), new byte[file.Length]);
+
+            var searcher = CreateSearcher(dataPath);
+            searcher.EnsureOpen();
+            searcher.SyncToBackup();
+            searcher.Dispose();
+
+            var restarted = CreateSearcher(dataPath);
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3, 4, 5 }, restarted.Search("*").Select(o => o.NodeId).ToList());
+        }
+
+        [TestMethod]
+        public void Open_ADamagedCopy_IsRebuiltFromTheOrderFilesInsteadOfStoppingTheStart()
+        {
+            var dataPath = NewDataPath();
+            for (var i = 1; i <= 3; i++)
+                WriteOrderFile(dataPath, NewOrder(i, status: "Ny"));
+            var first = CreateSearcher(dataPath);
+            first.EnsureOpen();
+            first.SyncToBackup();
+            first.Dispose();
+            foreach (var file in Directory.GetFiles(BackupPath(dataPath), "*.si"))
+                File.WriteAllBytes(file, new byte[new FileInfo(file).Length]);
+
+            var restarted = CreateSearcher(dataPath);
+
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, restarted.Search("*").Select(o => o.NodeId).ToList());
+        }
+
+        // The maintenance rebuild reads every order file - minutes on the App Service disk. Saving an
+        // order meanwhile must not wait for it, and searches must still see every order.
+        [TestMethod]
+        public void Rebuild_WhileReading_WritesAreNotBlocked_AndSearchesStayComplete()
+        {
+            var searcher = CreateSearcher();
+            foreach (var i in new[] { 1, 2, 3 })
+                searcher.Added(NewOrder(i, status: "Ny"));
+            var reading = new ManualResetEventSlim();
+            var proceed = new ManualResetEventSlim();
+
+            IEnumerable<OrderItemModel> SlowSource()
+            {
+                yield return NewOrder(1, status: "Ny");
+                reading.Set();
+                proceed.Wait(TimeSpan.FromSeconds(30));
+                yield return NewOrder(2, status: "Ny");
+                yield return NewOrder(9, status: "Gammal kopia");
+            }
+
+            var rebuild = Task.Run(() => searcher.Rebuild(SlowSource()));
+            Assert.IsTrue(reading.Wait(TimeSpan.FromSeconds(10)));
+
+            var save = Task.Run(() => searcher.Added(NewOrder(9, status: "Ny")));
+            Assert.IsTrue(save.Wait(TimeSpan.FromSeconds(5)), "saving an order waited for the rebuild");
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3, 9 }, searcher.Search("*").Select(o => o.NodeId).ToList());
+
+            proceed.Set();
+            Assert.AreEqual(3, rebuild.Result);
+
+            // 3 is not in the source any more; 9 keeps the change made during the rebuild.
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 9 }, searcher.Search("*").Select(o => o.NodeId).ToList());
+            Assert.AreEqual("Ny", searcher.Search("*").Single(o => o.NodeId == 9).Status);
+        }
+
         [TestMethod]
         public void Sync_KeepsChangesItDidNotCoverInThePendingList()
         {
@@ -577,6 +686,39 @@ namespace Chalmers.ILL.Tests.OrderItems
             Assert.AreEqual(3000, searcher.Search("*").Count());
             CollectionAssert.AreEqual(new[] { 1 }, searcher.Search("status:Ny").Select(o => o.NodeId).ToList());
             Assert.IsTrue(Directory.EnumerateFiles(BackupPath(dataPath), "segments_*").Any(), "Kopian skrivs när ombyggnaden är klar.");
+        }
+
+        // A failed background rebuild used to leave Status.Rebuilding true until the next restart,
+        // and the cron jobs wait for that - so reminders and anonymization stopped.
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        [TestMethod]
+        public void FailedBackgroundRebuild_TriesAgainByItself()
+        {
+            var dataPath = NewDataPath();
+            for (var i = 1; i <= 20; i++)
+                WriteOrderFile(dataPath, NewOrder(i));
+            var ordersDirectory = Path.Combine(dataPath, "orders");
+            var searcher = CreateSearcher(dataPath, rebuildInBackground: true);
+            searcher.RebuildRetryDelays = new[] { TimeSpan.FromMilliseconds(500) };
+
+            File.SetUnixFileMode(ordersDirectory, UnixFileMode.None); // the first attempt can't list the orders
+            try
+            {
+                searcher.EnsureOpen();
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (!searcher.Status.Failed && DateTime.UtcNow < deadline)
+                    System.Threading.Thread.Sleep(20);
+                Assert.IsTrue(searcher.Status.Failed, "the first attempt should have failed");
+            }
+            finally
+            {
+                File.SetUnixFileMode(ordersDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            searcher.WaitForRebuild();
+
+            Assert.IsFalse(searcher.Status.Rebuilding);
+            Assert.AreEqual(20, searcher.Search("*").Count());
         }
 
         [TestMethod]

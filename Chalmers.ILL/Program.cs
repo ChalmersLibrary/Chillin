@@ -26,6 +26,9 @@ using System.IO;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Before anything reads the clock - see AppTimeZone. Logged once log4net is configured below.
+var timeZoneMessage = AppTimeZone.Apply(builder.Configuration["Chillin:TimeZone"]);
+
 // The parameterless XmlConfigurator.Configure() discovers its config via Web.config's
 // <log4net configSource="..."> section - which Kestrel never reads (that was already
 // questionable under System.Web, since it relied on ConfigurationManager resolving against the
@@ -35,6 +38,11 @@ LogConfiguration.Configure(
     log4net.LogManager.GetRepository(typeof(Program).Assembly),
     new FileInfo(Path.Combine(AppContext.BaseDirectory, "Config", "log4net.config")),
     new DefaultChillinConfiguration(builder.Configuration, builder.Environment).DataPath);
+log4net.LogManager.GetLogger(typeof(AppTimeZone)).Info(timeZoneMessage);
+if (timeZoneMessage.StartsWith("VARNING"))
+{
+    Console.Error.WriteLine(timeZoneMessage);
+}
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -63,6 +71,9 @@ builder.Services
         options.Cookie.Name = "ChalmersILLAuth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
+        // The roles in the cookie follow members.json - see MemberSessionValidator.
+        options.Events.OnValidatePrincipal = context =>
+            context.HttpContext.RequestServices.GetRequiredService<Chalmers.ILL.Members.MemberSessionValidator>().ValidateAsync(context);
     });
 builder.Services.AddAuthorization();
 
@@ -161,12 +172,20 @@ forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedHeadersOptions);
 
-// Scripts/, Css/, images/ moved under wwwroot/ (fas 10, "Flytta statiska filer till wwwroot/") -
-// the default wwwroot-rooted UseStaticFiles() below serves them at the same /Scripts, /Css,
-// /images request paths the views already hardcode, so no view changes were needed. The
-// bower_components/ replacement (fas 5's asset-strategy item) is now vendored under wwwroot/lib/
-// the same way.
+// Static files live under wwwroot/ (scripts/, css/, images/, and lib/ for the vendored
+// libraries that replaced bower_components/) and are served from the site root: /scripts/...,
+// /css/..., /lib/... - lower case, as on disk, since Linux paths are case sensitive.
 app.UseStaticFiles();
+
+// Unsaved order changes (doReindex=false chains) belong to the request that made them; see
+// OrderChanges. Anything a request leaves unsaved is dropped when it ends.
+app.Use(async (context, next) =>
+{
+    using (Chalmers.ILL.OrderItems.OrderChanges.NewScope())
+    {
+        await next();
+    }
+});
 
 app.UseRouting();
 

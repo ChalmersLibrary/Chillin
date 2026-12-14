@@ -34,7 +34,7 @@ namespace Chalmers.ILL.Mail
                     if (mediaItem != null)
                     {
                         byte[] data = new byte[mediaItem.Data.Length];
-                        mediaItem.Data.Read(data, 0, data.Length);
+                        mediaItem.Data.ReadExactly(data);
                         attachments.Add(mediaItem.Name, data);
                     }
                     else
@@ -47,13 +47,13 @@ namespace Chalmers.ILL.Mail
                 }
             }
             string body = mailModel.message;
-            _exchangeMailWebApi.ConnectToExchangeService(_config.ChalmersIllExchangeLogin, _config.ChalmersIllExchangePassword);
+            _exchangeMailWebApi.ConnectToMailService();
             _exchangeMailWebApi.SendMailMessage(mailModel.OrderId, body, _config.ChalmersIllMailSubject, mailModel.recipientName, mailModel.recipientEmail, attachments);
         }
 
         public void DeleteOldMessagesFromFolder(string folder, DateTime oldLimit)
         {
-            _exchangeMailWebApi.ConnectToExchangeService(_config.ChalmersIllExchangeLogin, _config.ChalmersIllExchangePassword);
+            _exchangeMailWebApi.ConnectToMailService();
             _exchangeMailWebApi.DeleteOldMessagesFromFolder(folder, oldLimit);
         }
     }

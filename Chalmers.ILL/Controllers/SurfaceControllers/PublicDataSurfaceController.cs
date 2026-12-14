@@ -53,7 +53,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
 
         private Boolean DueDateIsValid(DateTime dueDate)
         {
-            return dueDate != null && dueDate.Year != 1970;
+            return dueDate.Year != 1970;
         }
 
         #endregion

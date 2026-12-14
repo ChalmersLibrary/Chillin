@@ -108,9 +108,54 @@ export function createWorkspace({ cwd, branch, workBranchPrefix = "claudeborgen/
       if (!current) throw new Error("commitAndPush utan prepare - vilken gren?");
       await git("add", "-A");
       await git("commit", "-m", message);
-      await git("push", "origin", `HEAD:refs/heads/${current}`);
+      const pushed = await tryGit("push", "origin", `HEAD:refs/heads/${current}`);
+      if (pushed.code !== 0) {
+        // The next prepare starts the branch over from origin and would drop the commit: keep the
+        // changes in the stash instead, like a red build.
+        const stashMessage = `${message} (push misslyckades)`;
+        await git("reset", "--soft", "HEAD~1");
+        await git("stash", "push", "--include-untracked", "-m", stashMessage);
+        throw new RoundFailure(`Kunde inte pusha till GitHub. Inget har pushats; ändringarna ligger i git stash ("${stashMessage}") och finns inte i arbetskatalogen nästa varv.\n${tail(pushed.output, 800)}`);
+      }
       await this.deploy();
       return git("rev-parse", "HEAD");
+    },
+
+    // Where the round starts from, to see afterwards that Claude didn't commit, switch branch or
+    // push on its own (the system prompt forbids it; this is what makes it a rule).
+    async snapshot() {
+      const ref = async (name) => { const r = await tryGit("rev-parse", "--verify", "--quiet", name); return r.code === 0 ? r.stdout.trim() : null; };
+      const remotes = [...new Set([branch, current].filter(Boolean))].map((b) => `refs/remotes/origin/${b}`);
+      const tracking = {};
+      for (const r of remotes) tracking[r] = await ref(r);
+      return { head: await git("rev-parse", "HEAD"), branch: await git("rev-parse", "--abbrev-ref", "HEAD"), tracking };
+    },
+
+    // Null if git looks as at `before`. Otherwise says what moved, and puts the tree back on the
+    // round's branch at `before.head`: commits Claude made are kept on a local rescue branch and
+    // uncommitted changes in the stash, so nothing is lost and nothing is pushed.
+    async outsideChanges(before, conversationId) {
+      const now = await this.snapshot();
+      const moved = [];
+      if (now.branch !== before.branch) moved.push(`grenen byttes från ${before.branch} till ${now.branch}`);
+      if (now.head !== before.head) moved.push(`HEAD flyttades från ${before.head.slice(0, 10)} till ${now.head.slice(0, 10)} (en commit)`);
+      for (const [r, sha] of Object.entries(before.tracking))
+        if (now.tracking[r] !== sha) moved.push(`${r.replace("refs/remotes/", "")} flyttades (en push eller fetch)`);
+      if (moved.length === 0) return null;
+
+      const kept = [];
+      if (now.head !== before.head) {
+        const rescue = `claudeborgen-raddning/${conversationId}-${Date.now()}`;
+        await git("branch", "-f", rescue, now.head);
+        kept.push(`Claudes commits finns på den lokala grenen ${rescue}.`);
+      }
+      if (await this.hasChanges()) {
+        await git("stash", "push", "--include-untracked", "-m", `claudeborgen #${conversationId}: ändringar efter egen commit/grenbyte`);
+        kept.push("Ändringar som inte var committade ligger i git stash.");
+      }
+      await git("checkout", "-f", before.branch);
+      await git("reset", "--hard", before.head);
+      return `Claude ändrade git på egen hand under varvet (${moved.join("; ")}). Runnern pushar inget från ett sådant varv. ${kept.join(" ")}`.trim();
     },
 
     // Azure Local Git: pushing there builds and deploys (DESIGN.md, "Driftsättning"). Forced - it's a

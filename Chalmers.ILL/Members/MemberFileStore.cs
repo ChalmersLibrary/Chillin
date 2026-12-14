@@ -12,11 +12,17 @@ namespace Chalmers.ILL.Members
     {
         private static readonly log4net.ILog _log = log4net.LogManager.GetLogger(typeof(MemberFileStore));
 
-        // Guards Load/Save against the lost-update race in FileMembershipProvider.ChangePassword
-        // and MemberAdminService (both do Load -> mutate -> Save). A single in-process lock is
-        // enough because the app is deployed as a single instance (see Fastställda designbeslut).
+        // Guards the whole Load -> mutate -> Save cycle in Update (FileMembershipProvider.ChangePassword,
+        // MemberAdminService). A single in-process lock is enough because the app is deployed as a
+        // single instance (see Fastställda designbeslut). Reentrant, so Update can call Save.
         private static readonly object _lock = new object();
 
+        // Bumped by every Save, so a cached copy of the accounts (MemberSessionValidator) knows
+        // to read the file again.
+        private static long _version;
+        public static long Version => System.Threading.Interlocked.Read(ref _version);
+
+        // For reads (login, role lookup): an unreadable file means no accounts, logged.
         public static List<MemberAccount> Load(string path)
         {
             if (!File.Exists(path))
@@ -37,6 +43,30 @@ namespace Chalmers.ILL.Members
             }
         }
 
+        // For changes: the file is read, changed and written under one lock, so two changes at
+        // once can't lose one of them. And a file that exists but can't be read throws instead
+        // of counting as empty - otherwise a passing read error on the network disk made
+        // CreateMember write a members.json holding only the new account.
+        public static void Update(string path, Action<List<MemberAccount>> mutate)
+        {
+            lock (_lock)
+            {
+                List<MemberAccount> accounts;
+                if (!File.Exists(path))
+                {
+                    accounts = new List<MemberAccount>();
+                }
+                else
+                {
+                    accounts = JsonConvert.DeserializeObject<List<MemberAccount>>(File.ReadAllText(path))
+                        ?? throw new InvalidDataException(path + " is empty or not a list of accounts - not overwriting it.");
+                }
+
+                mutate(accounts);
+                Save(accounts, path);
+            }
+        }
+
         public static void Save(List<MemberAccount> accounts, string path)
         {
             var json = JsonConvert.SerializeObject(accounts, Formatting.Indented);
@@ -54,6 +84,7 @@ namespace Chalmers.ILL.Members
                         File.Replace(tempPath, path, null);
                     else
                         File.Move(tempPath, path);
+                    System.Threading.Interlocked.Increment(ref _version);
                 }
                 catch
                 {

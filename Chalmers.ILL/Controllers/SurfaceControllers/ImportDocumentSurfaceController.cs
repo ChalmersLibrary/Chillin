@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Chalmers.ILL.Models;
 using System.IO;
-using System.Net;
 using System.Text.RegularExpressions;
 using Chalmers.ILL.OrderItems;
 using Chalmers.ILL.MediaItems;
@@ -17,11 +16,13 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
 
         IOrderItemManager _orderItemManager;
         IMediaItemManager _mediaItemManager;
+        DocumentDownloader _documentDownloader;
 
-        public ImportDocumentSurfaceController(IOrderItemManager orderItemManager, IMediaItemManager mediaItemManager)
+        public ImportDocumentSurfaceController(IOrderItemManager orderItemManager, IMediaItemManager mediaItemManager, DocumentDownloader documentDownloader)
         {
             _orderItemManager = orderItemManager;
             _mediaItemManager = mediaItemManager;
+            _documentDownloader = documentDownloader;
         }
 
         /// <summary>
@@ -37,27 +38,22 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             // Json response
             var json = new ResultResponse();
 
-            Stream stream = null;
-
             try
             {
-                HttpWebRequest fileReq = (HttpWebRequest)HttpWebRequest.Create(url);
-                fileReq.CookieContainer = new CookieContainer();
-                fileReq.AllowAutoRedirect = true;
-                HttpWebResponse fileResp = (HttpWebResponse)fileReq.GetResponse();
-                stream = fileResp.GetResponseStream();
+                var document = _documentDownloader.Download(url);
 
                 var orderItem = _orderItemManager.GetOrderItem(orderItemNodeId);
-                var cdPattern = new Regex("filename=\"?(.*)\"?(?:;|$)");
+                var cdPattern = new Regex("filename=\"?([^\";]*)\"?(?:;|$)");
                 var fileEndingPattern = new Regex("(?i)\\.(?:pdf|txt|tif|tiff)$");
                 string name = "";
                 if (fileEndingPattern.IsMatch(url))
                 {
-                    name = fileResp.ResponseUri.AbsoluteUri.Substring(fileResp.ResponseUri.AbsoluteUri.LastIndexOf("/") + 1);
+                    var finalUrl = document.FinalUri.AbsoluteUri;
+                    name = finalUrl.Substring(finalUrl.LastIndexOf("/") + 1);
                 }
-                else
+                else if (document.ContentDisposition != null)
                 {
-                    name = cdPattern.Match(fileResp.Headers["Content-Disposition"]).Groups[1].Value;
+                    name = cdPattern.Match(document.ContentDisposition).Groups[1].Value.Trim();
                 }
 
                 if (String.IsNullOrEmpty(name))
@@ -66,7 +62,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                 }
                 else
                 {
-                    var savedMediaItem = _mediaItemManager.CreateMediaItem(name, orderItem.NodeId, orderItem.OrderId, stream, fileResp.ContentType);
+                    var savedMediaItem = _mediaItemManager.CreateMediaItem(name, orderItem.NodeId, orderItem.OrderId, new MemoryStream(document.Data), document.ContentType);
 
                     var eventId = _orderItemManager.GenerateEventId(EVENT_TYPE);
                     _orderItemManager.AddExistingMediaItemAsAnAttachment(orderItem.NodeId, savedMediaItem.Id, name, savedMediaItem.Url, eventId);

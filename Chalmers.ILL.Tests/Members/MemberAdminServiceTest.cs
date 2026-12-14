@@ -9,11 +9,7 @@ namespace Chalmers.ILL.Tests.Members
     [TestClass]
     public class MemberAdminServiceTest
     {
-        private static readonly PasswordHasher<MemberAccount> _hasher =
-            new PasswordHasher<MemberAccount>(Options.Create(new PasswordHasherOptions
-            {
-                CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
-            }));
+        private static readonly PasswordHasher<MemberAccount> _hasher = MemberPasswords.Hasher;
 
         private static bool Verify(MemberAccount account, string password) =>
             _hasher.VerifyHashedPassword(account, account.PasswordHash, password) != PasswordVerificationResult.Failed;
@@ -108,7 +104,12 @@ namespace Chalmers.ILL.Tests.Members
         private static Holder<List<MemberAccount>> MakeService(out MemberAdminService service, params MemberAccount[] accounts)
         {
             var holder = new Holder<List<MemberAccount>>();
-            service = new MemberAdminService(() => new List<MemberAccount>(accounts), a => holder.Value = a);
+            service = new MemberAdminService(() => new List<MemberAccount>(accounts), mutate =>
+            {
+                var list = new List<MemberAccount>(accounts);
+                mutate(list);
+                holder.Value = list;
+            });
             return holder;
         }
 

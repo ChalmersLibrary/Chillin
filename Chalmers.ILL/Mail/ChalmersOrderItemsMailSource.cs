@@ -36,6 +36,7 @@ namespace Chalmers.ILL.Mail
         IPersonDataProvider _personDataProvider;
         IOrderItemSearcher _orderItemSearcher;
         IChillinConfiguration _config;
+        ProcessedMailRegistry _processedMails;
 
         private SourcePollingResult _result;
         public SourcePollingResult Result
@@ -58,6 +59,7 @@ namespace Chalmers.ILL.Mail
             _personDataProvider = personDataProvider;
             _orderItemSearcher = orderItemSearcher;
             _config = config;
+            _processedMails = new ProcessedMailRegistry(config.DataPath);
         }
 
         public SourcePollingResult Poll()
@@ -70,7 +72,7 @@ namespace Chalmers.ILL.Mail
             // Connect to Exchange Service
             try
             {
-                _exchangeMailWebApi.ConnectToExchangeService(_config.ChalmersIllExchangeLogin, _config.ChalmersIllExchangePassword);
+                _exchangeMailWebApi.ConnectToMailService();
             }
             catch (Exception e)
             {
@@ -97,12 +99,31 @@ namespace Chalmers.ILL.Mail
                     {
                         try
                         {
+                            if (item.ParseErrorMessage != null)
+                            {
+                                // The mailbox couldn't read it (see GraphMessageMapper.Unreadable).
+                                item.Type = MailQueueType.ERROR;
+                                _result.Messages.Add(item.ParseErrorMessage);
+                                continue;
+                            }
+
                             var orderIdPattern = new Regex("#+(cthb-.{8}-[0-9]+)");
                             deliveryOrderId = getBoundOrder(item);
                             // Bind the type of messages we have (NEW or REPLY)
                             if ((item.Subject != null && item.Subject.Contains("#new")) || item.To.Contains("+new"))
                             {
-                                item.Type = MailQueueType.NEW;
+                                if (item.OriginalOrder == null)
+                                {
+                                    // Addressed as a new order but without the order form's hidden
+                                    // data (forwarded by hand, copied address): there is nothing to
+                                    // make an order from. Manual handling, like any unparseable mail.
+                                    item.Type = MailQueueType.ERROR;
+                                    item.ParseErrorMessage = "Mailet är adresserat som en ny beställning (#new) men saknar beställningsformulärets data och har skickats vidare för manuell hantering.";
+                                }
+                                else
+                                {
+                                    item.Type = MailQueueType.NEW;
+                                }
                             }
                             else if ((item.Subject != null && item.Subject.Contains("#cthb-")))
                             {
@@ -196,6 +217,35 @@ namespace Chalmers.ILL.Mail
                 // For each fetched mail to process
                 foreach (MailQueueModel item in list)
                 {
+                    // Each mail is its own unit of work: changes a failed mail left unsaved must not be
+                    // saved along with the next mail's changes to the same order.
+                    using var changeScope = OrderChanges.NewScope();
+
+                    if ((item.Type == MailQueueType.NEW || item.Type == MailQueueType.REPLY || item.Type == MailQueueType.DELIVERY)
+                        && _processedMails.Contains(item.Id))
+                    {
+                        // Its order was already made/updated at an earlier poll, but archiving failed.
+                        try
+                        {
+                            if (_config.ChalmersIllArchiveProcessedMails)
+                            {
+                                list[index].ArchiveFolderId = _exchangeMailWebApi.ArchiveMailMessage(item);
+                            }
+                            list[index].StatusResult = "Already processed at an earlier poll; archived now.";
+                        }
+                        catch (Exception e)
+                        {
+                            list[index].StatusResult = "Already processed, but archiving failed again: " + e.Message;
+                            _log.Error("Archiving an already processed mail failed again.", e);
+                            _result.Errors++;
+                            _result.Messages.Add(list[index].StatusResult);
+                        }
+                        item.Attachments = null;
+                        index++;
+                        continue;
+                    }
+
+
                     // New order received from someone
                     if (item.Type == MailQueueType.NEW)
                     {
@@ -206,6 +256,10 @@ namespace Chalmers.ILL.Mail
 
                             var eventId = _orderItemManager.GenerateEventId(CREATE_ORDER_FROM_MAIL_DATA_EVENT_TYPE);
                             _orderItemManager.AddSierraDataToLog(orderItemNodeId, item.SierraPatronInfo, eventId);
+
+                            // From here on the order is made/updated: if archiving fails, the next poll
+                            // only archives (see ProcessedMailRegistry).
+                            _processedMails.Add(item.Id);
 
                             // Archive the mail message to correct folder
                             if (_config.ChalmersIllArchiveProcessedMails)
@@ -267,6 +321,10 @@ namespace Chalmers.ILL.Mail
                             {
                                 throw new Exception("Exception during WriteLogItemInternal: " + el.Message);
                             }
+
+                            // From here on the order is made/updated: if archiving fails, the next poll
+                            // only archives (see ProcessedMailRegistry).
+                            _processedMails.Add(item.Id);
 
                             // Archive the mail message to correct folder
                             try
@@ -369,6 +427,10 @@ namespace Chalmers.ILL.Mail
                             {
                                 throw new Exception("Exception during WriteLogItemInternal: " + el.Message);
                             }
+
+                            // From here on the order is made/updated: if archiving fails, the next poll
+                            // only archives (see ProcessedMailRegistry).
+                            _processedMails.Add(item.Id);
 
                             // Archive the mail message to correct folder
                             try

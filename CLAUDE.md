@@ -28,6 +28,10 @@ Projektet genomgår två migreringar i följd:
    webbläsartesterna med Playwright i [e2e/](e2e/README.md)), och därifrån ska webbläsarkontroll
    användas löpande genom fas 3–8 — inte sparas till slutet.
 
+   **Fas 10c** är fynden från helgranskningen 2026-12-10 (latenta fel i lagring, mail/jobb, säkerhet,
+   Claudeborgen). Tas i ordning före fas 11; säkerhetspunkterna är medvetet kortfattade eftersom repot
+   är publikt.
+
    **Fas 11** är avstämningslistan för genomtestningen före driftsättning, inklusive de punkter från
    Umbraco-borttagningen som ännu är markerade "ej verifierat i webbläsare".
 
@@ -76,7 +80,7 @@ rapportera felet istället.
 ## Testrutiner
 
 Kör alltid testerna **innan** och **efter** kodändringar för att säkerställa att befintligt beteende
-inte brutits. Båda projekten är SDK-style sedan fas 1a och targetar `net10.0` sedan fas 1b, så bygge
+inte brutits. Projekten är SDK-style sedan fas 1a och targetar `net10.0` sedan fas 1b, så bygge
 och tester körs med `dotnet`, förhandsgodkänt i `.claude/settings.local.json`:
 
 **1. Bygg:**
@@ -136,6 +140,8 @@ aktuella läget på grenen, inte bara startpunkten för det arbete som återstå
 - **Isolerat läge (fas 6/10):** `Chillin:Isolated=true` slår om ett antal DI-registreringar i
   `Bootstrapper.cs` till filbaserade fejkar (mail, låntagaruppslag, FOLIO) för en avskuren
   testserver utan riktiga integrationer. Se `IsolationGuard` och "Fastställda designbeslut" ovan.
+- **Tidszon:** appen sätter själv svensk tid vid uppstart (`Chillin:TimeZone`, `AppTimeZone`), oavsett
+  maskinens tidszon — orderdatan är serverns `DateTime.Now`. Lita inte på maskinens `TZ`.
 - `INotifier.ReportNewOrderItemUpdate` har bara `OrderItemModel`-overloaden kvar; `IContent`-overloaden
   är borttagen.
 - **Enkelinstans är en hård förutsättning, inte bara en skalningsdetalj** (se "Fastställda

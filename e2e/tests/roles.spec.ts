@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import { expect, test } from "../fixtures";
 import { OrderListPage } from "../pages/OrderListPage";
 
@@ -13,7 +14,7 @@ test.describe("roles, as a viewer", () => {
   test.use({ role: "viewer" });
 
   test("ROLE-001: the order list can be read, but no button that changes an order is usable", async ({ page, guard }) => {
-    guard.allow(/403 GET \/OrderItemSurface\/LockOrderItem/); // see ROLE-008
+    guard.allow(/403 POST \/OrderItemSurface\/LockOrderItem/); // see ROLE-008
 
     const list = new OrderListPage(page);
     await list.goto();
@@ -55,9 +56,9 @@ test.describe("roles, as a viewer", () => {
     // Asked directly, bypassing the hidden buttons entirely. maxRedirects: 0 matters: cookie
     // authentication answers a Forbid with a 302 to the access-denied page, and following it
     // would report a cheerful 200 that looks exactly like the change having been allowed.
-    const response = await page.request.get(
+    const response = await page.request.post(
       `/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=${nodeId}&statusId=1`,
-      { maxRedirects: 0 }
+      { maxRedirects: 0, headers: await tokenHeader(page) }
     );
     expect(response.status(), "a viewer must not be able to change a status").toBe(302);
     expect(response.headers()["location"]).toContain("AccessDenied");
@@ -68,7 +69,7 @@ test.describe("roles, as a viewer", () => {
     // [AllowViewer] - a Viewer shouldn't hold an edit lock. The client has no failure branch for
     // it, so the 403 passes unnoticed. That gap is known and accepted (see the Viewer work in
     // c15db91/41102d7); it is declared here rather than hidden.
-    guard.allow(/403 GET \/OrderItemSurface\/LockOrderItem/);
+    guard.allow(/403 POST \/OrderItemSurface\/LockOrderItem/);
 
     const list = new OrderListPage(page);
     await list.goto();

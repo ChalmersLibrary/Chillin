@@ -143,6 +143,8 @@ test("claude: headless JSON call with budget, permissions, resume; parses the re
   assert.deepEqual(seen.args.slice(seen.args.indexOf("--output-format"), seen.args.indexOf("--output-format") + 2), ["--output-format", "json"]);
   assert.deepEqual(seen.args.slice(seen.args.indexOf("--max-budget-usd"), seen.args.indexOf("--max-budget-usd") + 2), ["--max-budget-usd", "5"]);
   assert.deepEqual(seen.args.slice(seen.args.indexOf("--resume"), seen.args.indexOf("--resume") + 2), ["--resume", "s-8"]);
+  const denied = seen.args[seen.args.indexOf("--disallowedTools") + 1].split(",");
+  for (const rule of ["Bash(git commit:*)", "Bash(git push:*)"]) assert.ok(denied.includes(rule), rule);
 });
 
 test("claude: error result, garbage output and timeout all throw", async () => {
@@ -425,4 +427,12 @@ test("fake: an idea gets a chat answer", async () => {
   const fakes = createFakes({ heartbeat: heartbeatRecorder(), offlineMs: 0, phaseDelayMs: 0 });
   const answer = await fakes.claude("x", { mode: "idea" });
   assert.match(answer.text, /Fejkad runner/);
+});
+
+test("api: claim says which runner and which loop asks", async () => {
+  const { createApi } = await import("../lib/api.mjs");
+  let body;
+  const api = createApi({ apiUrl: "https://a/", token: "t", runnerId: "devcontainer-1", fetchImpl: async (u, init) => { body = JSON.parse(init.body); return new Response(JSON.stringify({ number: 1 }), { status: 200 }); } });
+  await api.claim(7, "task");
+  assert.deepEqual(body, { runnerId: "devcontainer-1", kind: "task" });
 });

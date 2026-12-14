@@ -16,12 +16,20 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
     // below), so it must be exempt from the global AuthorizeAttribute or the cron server just
     // gets redirected to the login page and every automated job silently stops running.
     [AllowAnonymous]
+    [IgnoreAntiforgeryToken] // called by cron, not from a page
     public class SystemSurfaceController : Controller
     {
         public static int TIME_BASED_UPDATE_OF_ORDER_EVENT_TYPE { get { return 19; } }
         public static int ANONYMIZATION_OF_ORDER_EVENT_TYPE { get { return 30; } }
 
         private static readonly log4net.ILog _log = log4net.LogManager.GetLogger(typeof(SystemSurfaceController));
+
+        // One run of each job at a time. A slow run, the cron server retrying after its HTTP
+        // timeout and the manual button can otherwise overlap: two mail polls both making orders
+        // of the same mail before either has archived it, two mail runs both sending a reminder.
+        // Static because a controller is made per request; enough because the app is single-instance.
+        private static readonly System.Threading.SemaphoreSlim _updateRunning = new System.Threading.SemaphoreSlim(1, 1);
+        private static readonly System.Threading.SemaphoreSlim _mailRunning = new System.Threading.SemaphoreSlim(1, 1);
 
         IOrderItemManager _orderItemManager;
         INotifier _notifier;
@@ -63,24 +71,37 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                 {
                     // Nothing - the next call after the rebuild does it.
                 }
+                else if (IsRequestAuthorized() && !_updateRunning.Wait(0))
+                {
+                    _log.Warn("Hoppar över den regelbundna uppdateringen: den förra körningen pågår fortfarande.");
+                }
                 else if (IsRequestAuthorized())
                 {
-                    ConvertOrdersWithExpiredFollowUpDateAndCertainStatusToNewStatus();
-
-                    SignalExpiredFollowUpDates();
-
-                    AnonymizeOldOrderItems();
-
-                    foreach (var source in _sourceFactory.Sources())
+                    try
                     {
-                        try
+                        ConvertOrdersWithExpiredFollowUpDateAndCertainStatusToNewStatus();
+
+                        SignalExpiredFollowUpDates();
+
+                        AnonymizeOldOrderItems();
+
+                        Chalmers.ILL.Configuration.LogConfiguration.CleanUpOnceADay(DateTime.Now);
+
+                        foreach (var source in _sourceFactory.Sources())
                         {
-                            res.Add(source.Poll());
+                            try
+                            {
+                                res.Add(source.Poll());
+                            }
+                            catch (Exception e)
+                            {
+                                _log.Error("Error while polling source.", e);
+                            }
                         }
-                        catch (Exception e)
-                        {
-                            _log.Error("Error while polling source.", e);
-                        }
+                    }
+                    finally
+                    {
+                        _updateRunning.Release();
                     }
                 }
             }
@@ -109,9 +130,23 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
                     res.Success = false;
                     res.Message = "Sökindexet byggs om - inga mail skickas förrän det är klart.";
                 }
+                else if (IsRequestAuthorized() && !_mailRunning.Wait(0))
+                {
+                    _log.Warn("Hoppar över utskicket av automatiska mail: det förra utskicket pågår fortfarande.");
+                    res.Success = false;
+                    res.Message = "Utskicket pågår redan - inga mail skickas två gånger.";
+                }
                 else if (IsRequestAuthorized())
                 {
-                    var mailOperationResults = _automaticMailSendingEngine.SendOutMailsThatAreDue();
+                    IEnumerable<MailOperationResult> mailOperationResults;
+                    try
+                    {
+                        mailOperationResults = _automaticMailSendingEngine.SendOutMailsThatAreDue().ToList();
+                    }
+                    finally
+                    {
+                        _mailRunning.Release();
+                    }
                     res.Success = true;
 
                     foreach (var mailOperationResult in mailOperationResults)
@@ -181,11 +216,11 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         // Chillin:TestServer passed, from anywhere; that is what the buttons relied on.
         private bool IsRequestAuthorized()
         {
-            var isLocalhost = Request.Host.Host == "localhost";
-
             // ForwardedHeadersMiddleware (Program.cs) already folds X-Forwarded-For into
             // Connection.RemoteIpAddress, so no manual header parsing is needed here (fas 2).
-            var clientIpAddr = Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+            var remoteIp = Request.HttpContext.Connection.RemoteIpAddress;
+            var isLocalhost = remoteIp != null && System.Net.IPAddress.IsLoopback(remoteIp);
+            var clientIpAddr = remoteIp?.IsIPv4MappedToIPv6 == true ? remoteIp.MapToIPv4().ToString() : remoteIp?.ToString() ?? string.Empty;
 
             var allowedIp = _config.CronServerIpAddress;
             var isCronServer = !String.IsNullOrWhiteSpace(allowedIp) && clientIpAddr == allowedIp;
@@ -227,6 +262,9 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             }
         }
 
+        // One order at a time: an order that fails (gone since it was indexed, unreadable file)
+        // is logged and skipped. It used to end the whole regular update, mail polling included,
+        // at every run for as long as that order matched.
         private void ConvertOrdersWithExpiredFollowUpDateAndCertainStatusToNewStatus()
         {
             var query = @"status:04\:Väntar AND 
@@ -235,16 +273,28 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             // -1 means that we haven't checked edited by properly and should disregard it
             var memberId = -1;
 
-            // Search for our items and signal the ones that have expired recently.
+            var atgardaStatus = _orderConfig.GetAvailableStatuses().FirstOrDefault(x => x.Value.Contains("Åtgärda"));
+            if (atgardaStatus == null)
+            {
+                _log.Error("Statusen Åtgärda finns inte - inga ordrar med utgånget uppföljningsdatum ändras.");
+                return;
+            }
+
             var ids = _orderItemsSearcher.Search(query).Select(x => x.NodeId).ToList();
             foreach (var id in ids)
             {
-                var eventId = _orderItemManager.GenerateEventId(TIME_BASED_UPDATE_OF_ORDER_EVENT_TYPE);
-                _orderItemManager.AddLogItem(id, "LOG", "Automatisk statusändring på grund av att uppföljningsdatum löpt ut.", eventId, false, false);
-                var atordraSt = _orderConfig.GetAvailableStatuses().FirstOrDefault(x => x.Value.Contains("Åtgärda"));
-                if (atordraSt != null)
-                    _orderItemManager.SetStatus(id, atordraSt.Id, eventId);
-                _notifier.UpdateOrderItemUpdate(id, memberId.ToString(), "", true, true);
+                using var changeScope = OrderChanges.NewScope();
+                try
+                {
+                    var eventId = _orderItemManager.GenerateEventId(TIME_BASED_UPDATE_OF_ORDER_EVENT_TYPE);
+                    _orderItemManager.AddLogItem(id, "LOG", "Automatisk statusändring på grund av att uppföljningsdatum löpt ut.", eventId, false, false);
+                    _orderItemManager.SetStatus(id, atgardaStatus.Id, eventId);
+                    _notifier.UpdateOrderItemUpdate(id, memberId.ToString(), "", true, true);
+                }
+                catch (Exception e)
+                {
+                    _log.Error("Kunde inte ändra status på order " + id + " med utgånget uppföljningsdatum.", e);
+                }
             }
         }
 
@@ -257,16 +307,17 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             var orderItems = _orderItemsSearcher.Search(query, 10, new string[] { "nodeId" });
             foreach (var orderItem in orderItems)
             {
+                using var changeScope = OrderChanges.NewScope();
                 try
                 {
                     var id = orderItem.NodeId;
                     var eventId = _orderItemManager.GenerateEventId(ANONYMIZATION_OF_ORDER_EVENT_TYPE);
                     _orderItemManager.AddLogItem(id, "ANONYMISERING", "Automatisk anonymisering av order.", eventId, false, false);
                     _orderItemManager.AnonymizeOrder(id, eventId);
-                } catch (Exception)
+                }
+                catch (Exception e)
                 {
-                    // On test some order items exist in common search but only in some databases.
-                    // NOOP
+                    _log.Error("Kunde inte anonymisera order " + orderItem.NodeId + ".", e);
                 }
             }
         }

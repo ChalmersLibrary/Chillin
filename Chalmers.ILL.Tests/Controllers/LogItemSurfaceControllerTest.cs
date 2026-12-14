@@ -33,21 +33,6 @@ namespace Chalmers.ILL.Tests.Controllers
         }
 
         [TestMethod]
-        public void GetLogItemsAsPartial_ReturnsPartialViewWithLogItems()
-        {
-            var orderItemManager = new StubOrderItemManager();
-            orderItemManager.LogItems.Add(new LogItem { Type = "LOG", Message = "Hej" });
-            var controller = new LogItemSurfaceController(orderItemManager, new StubOrderConfig(new List<DropdownOption>()));
-
-            var result = controller.GetLogItemsAsPartial(42) as PartialViewResult;
-            var model = result?.Model as List<LogItem>;
-
-            Assert.IsNotNull(model);
-            Assert.AreEqual(1, model.Count);
-            Assert.AreEqual("Hej", model[0].Message);
-        }
-
-        [TestMethod]
         public void WriteLogItem_ValidInput_AddsLogItemAndReturnsSuccess()
         {
             var orderItemManager = new StubOrderItemManager();

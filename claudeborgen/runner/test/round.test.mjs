@@ -13,7 +13,7 @@ test("a normal round: claim, Claude, build, push, reply, tests (test-green is fo
   const { api, workspace, claude, heartbeat } = await round();
 
   assert.deepEqual(api.names(), ["claim", "conversation", "reply", "tests"]);
-  assert.deepEqual(workspace.names(), ["prepare", "hasChanges", "build", "commitAndPush", "test"]);
+  assert.deepEqual(workspace.names(), ["prepare", "outsideChanges", "hasChanges", "build", "outsideChanges", "commitAndPush", "test"]);
   assert.equal(claude.calls.length, 1);
 
   const reply = api.call("reply").args[1];
@@ -342,4 +342,81 @@ test("cancel: a failure is reported for IT, nothing else happens", async () => {
   assert.equal(api.calls.length, 1);
   assert.equal(api.calls[0][0], "revertFailed");
   assert.match(api.calls[0][2], /oincheckade/);
+});
+
+test("Claude committed or pushed on its own: nothing pushed, crash says what moved", async () => {
+  const workspace = fakeWorkspace({ outside: "Claude ändrade git på egen hand under varvet (HEAD flyttades)." });
+  const { api } = await round({ workspace });
+
+  assert.ok(!workspace.names().includes("commitAndPush"));
+  assert.ok(!workspace.names().includes("build"));
+  assert.deepEqual(api.names(), ["claim", "conversation", "crash"]);
+  assert.match(api.call("crash").args[1], /på egen hand/);
+});
+
+test("the push fails: the crash says nothing was pushed and where the changes are", async () => {
+  const { RoundFailure } = await import("../lib/errors.mjs");
+  const workspace = fakeWorkspace({ pushError: new RoundFailure('Kunde inte pusha till GitHub. Inget har pushats; ändringarna ligger i git stash ("x").') });
+  const { api } = await round({ workspace });
+
+  assert.deepEqual(api.names(), ["claim", "conversation", "crash"]);
+  const summary = api.call("crash").args[1];
+  assert.match(summary, /git stash/);
+  assert.equal(summary.match(/Inget har pushats/g).length, 1);
+});
+
+test("the reply fails after the push: the crash names the pushed commit", async () => {
+  const api = fakeApi({ conversation: conversation() });
+  api.reply = async () => { throw new Error("503 från appen"); };
+  await round({ api });
+
+  const summary = api.call("crash").args[1];
+  assert.match(summary, /abc1234def/);
+  assert.doesNotMatch(summary, /Inget har pushats/);
+});
+
+test("a crash with half-done changes tells the next round they are in the stash", async () => {
+  const { api } = await round({ claude: fakeClaude([new Error("API overloaded")]) });
+
+  assert.match(api.call("crash").args[1], /git stash och finns inte i arbetskatalogen/);
+});
+
+test("guards: a system message alone (a crash, red tests) is not new input", () => {
+  const conv = conversation({ messages: [
+    { authorKind: "human", author: "agneta", body: "Gör X" },
+    { authorKind: "claude", author: "Claude", body: "Klart" },
+    { authorKind: "system", author: "System", body: "Varvet kraschade" },
+  ] });
+  assert.match(guardRound({ conversation: conv, round: { isFixRound: false }, guards: createGuards({ maxRoundsPerConversationPerHour: 9, maxRoundsPerHour: 9 }) }), /Inget nytt meddelande/);
+});
+
+test("guards: counts survive a restart, and both loops share one daily budget", async () => {
+  const { createGuardStore } = await import("../lib/round.mjs");
+  const files = {};
+  const io = { file: "/home/r/.claudeborgen/guards.json", readFile: (f) => { if (!(f in files)) throw new Error("ENOENT"); return files[f]; }, writeFile: (f, d) => { files[f] = d; }, mkdir: () => {} };
+  const limits = { maxRoundsPerConversationPerHour: 2, maxRoundsPerHour: 9, maxBudgetUsdPerDay: 1 };
+  const now = Date.now();
+
+  const store = createGuardStore(io);
+  const tasks = createGuards({ ...limits, store, kind: "task" });
+  const ideas = createGuards({ ...limits, store, kind: "idea" });
+  tasks.recordRound(7, now);
+  tasks.recordRound(7, now);
+  tasks.recordCost(0.6, now);
+  ideas.recordCost(0.5, now);
+  assert.equal(ideas.roundsFor(7).length, 0, "Each loop counts its own rounds.");
+  assert.ok(tasks.spentToday(now) >= 1, "...but the spend is one.");
+
+  const restarted = createGuards({ ...limits, store: createGuardStore(io), kind: "task" });
+  assert.equal(restarted.roundsFor(7).length, 2);
+  assert.match(guardRound({ conversation: conversation(), round: { isFixRound: false }, guards: restarted, now }), /maxRoundsPerConversationPerHour/);
+});
+
+test("a task round claims as a task, an idea round as an idea", async () => {
+  const { api } = await round();
+  assert.deepEqual(api.call("claim").args, [7, "task"]);
+
+  const ideaApi = fakeApi({ conversation: conversation({ kind: "idea" }) });
+  await runIdeaRound({ api: ideaApi, claude: fakeClaude(), conversationId: 7 });
+  assert.deepEqual(ideaApi.call("claim").args, [7, "idea"]);
 });

@@ -10,7 +10,6 @@ namespace Chalmers.ILL.Patron
     public interface IPatronDataProvider
     {
         IList<SierraModel> GetPatrons(string query);
-        SierraModel GetPatronInfoFromLibraryCardNumber(string barcode);
         SierraModel GetPatronInfoFromLibraryCardNumberOrPersonnummer(string barcode, string pnr);
         SierraModel GetPatronInfoFromSierraId(string sierraId);
     }

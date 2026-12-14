@@ -13,8 +13,6 @@ namespace Chalmers.ILL.Members
 
         void PopulateModelWithMemberData(HttpRequest request, HttpResponse response, ChalmersILLModel model);
 
-        void AddMemberToCache(HttpResponse response, int memberId, string memberText, string memberLoginName);
-
         void ClearMemberCache(HttpResponse response);
     }
 }

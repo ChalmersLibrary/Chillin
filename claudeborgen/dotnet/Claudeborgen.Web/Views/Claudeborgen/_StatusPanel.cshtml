@@ -87,7 +87,15 @@ else if (Model.Access.IsIt)
             {
                 <li class="list-group-item">
                     <a href="/Claude/Conversation/@c.Id">#@c.Id @c.Title</a>
-                    – @(c.NeedsIt ? c.NeedsItReason : "Claude gick offline mitt i ett varv.")
+                    – @(c.NeedsIt ? c.NeedsItReason : "Varvet har fastnat: Claude gick offline mitt i det, eller det har pågått i flera timmar.")
+                    @if (Model.Access.IsIt && c.State == ConversationState.ClaudeWorking)
+                    {
+                        <form method="post" action="/Claude/ReleaseStuck/@c.Id" style="display:inline" data-testid="claude-release-stuck"
+                              onsubmit="return confirm('Släpp varvet i #@c.Id? Det avslutas som kraschat och samtalet går tillbaka till objektspecialisten.');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-xs btn-danger">Släpp</button>
+                        </form>
+                    }
                 </li>
             }
         </ul>

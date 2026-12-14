@@ -35,17 +35,13 @@ namespace Chalmers.ILL.Configuration
         string CronServerIpAddress { get; }
 
         // Mail (Microsoft Graph - the active production mail path)
-        bool UseMicrosoftGraphMailService { get; }
         string MicrosoftGraphApiUserId { get; }
         string MicrosoftGraphApiEndpoint { get; }
         string MicrosoftGraphAuthority { get; }
         string MicrosoftGraphClientId { get; }
         string MicrosoftGraphClientSecret { get; }
 
-        // Mail (legacy Exchange-shaped fields - still read by IMailWebApi callers even though the
-        // Graph implementation ignores the connect credentials)
-        string ChalmersIllExchangeLogin { get; }
-        string ChalmersIllExchangePassword { get; }
+        // Mail
         string ChalmersIllSenderAddress { get; }
         string ChalmersIllForwardingAddress { get; }
         bool ChalmersIllArchiveProcessedMails { get; }
@@ -70,13 +66,6 @@ namespace Chalmers.ILL.Configuration
         string ItemMaterialTypeId { get; }
         string ItemPermanentLoanTypeId { get; }
         string ItemPermanentLoanTypeIdInHouse { get; }
-
-        // Patron cache (Solr - see the dead-code note on SierraCache/SolrLibcdksAffiliationDataProvider
-        // in TODO-remove-dotnet-framework.md, fas 6: neither is wired up in Bootstrapper today)
-        string PatronCacheSolrQueryUrl { get; }
-        string PatronAffiliationSolrQueryUrl { get; }
-        string PatronCacheSolrBasicAuthUsername { get; }
-        string PatronCacheSolrBasicAuthPassword { get; }
 
         // LibPSearch (PDB) - the active patron/affiliation data source
         string LibPSearchUrl { get; }

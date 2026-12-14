@@ -176,7 +176,7 @@ $(function () {
         // First unlock all visible locked items
         $(".illedit[data-locked-by-memberid]").each(function () {
             var node = $(this);
-            $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
+            $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
                 if (json.Success) {
                     node.removeAttr("data-locked-by-memberid");
                 }
@@ -200,7 +200,7 @@ $(function () {
         }).done(function () {
             if (lockedNodes && lockedNodes.length) {
                 $.each(lockedNodes, function (index, lock) {
-                    $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + lock.NodeId, function (json) {
+                    $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + lock.NodeId, function (json) {
                         if (!json.Success) {
                             alert(json.Message);
                     }
@@ -237,7 +237,7 @@ $(function () {
             // Unlock the OrderItems where we have lock
             $(".illedit[data-locked-by-memberid]").each(function () {
                 var node = $(this);
-                $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
+                $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
                     if (json.Success) {
                         node.removeAttr("data-locked-by-memberid");
                     }
@@ -315,7 +315,7 @@ function closeOrderItem(elem)
     // Unlock the OrderItems where we have lock
     if ($(elem).attr("data-locked-by-memberid")) {
         var node = $(elem);
-        $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
+        $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
             if (json.Success) {
                 node.removeAttr("data-locked-by-memberid");
             }
@@ -337,6 +337,9 @@ function lockScreen() {
 }
 
 function unlockScreen() {
+    if (lockLevel == 0) {
+        return;
+    }
     lockLevel--;
     if (lockLevel == 0) {
         fullSiteBusyAnimationStop();
@@ -344,6 +347,21 @@ function unlockScreen() {
         $("#busylock").hide();
     }
 }
+
+/* Many calls only unlock the screen in .done(); if the server answers with an error the lock
+   screen would stay up for good. jQuery runs the global ajaxError after the call's own .fail(),
+   so if nothing is in flight any more and the screen is still locked, nobody is going to unlock
+   it: do it here and say what happened. */
+$(document).ajaxError(function (event, jqxhr) {
+    setTimeout(function () {
+        if (lockLevel > 0 && $.active === 0) {
+            lockLevel = 1;
+            unlockScreen();
+            var message = jqxhr.responseJSON && jqxhr.responseJSON.Message;
+            alert(message || ("Ett fel intr\u00E4ffade (" + jqxhr.status + " " + jqxhr.statusText + ")."));
+        }
+    }, 0);
+});
 
 /* Escapes free text (reference, log messages) before it is put into the page with .html().
    Quotes are left as is on purpose: the text only ends up in element content and in
@@ -387,21 +405,22 @@ function uploadDocument(nodeId, name, data) {
     $.post("/ImportDocumentSurface/ImportFromData", { orderItemNodeId: nodeId, filename: name, data: data }).done(function (json) {
         if (json.Success) {
             var msgArr = json.Message.split(";", 2);
+            var safeName = escapeHtml(name);
             if ($(".drm-warning").length > 0) {
                 $("#attachments-group").append("<div class=\"btn-group\">\n" +
-                        "<button type=\"button\" class=\"btn btn-default btn-attach-attachment btn-info active\" onclick=\"toggleDocumentSendStatus(this);\" data-media-id=\"" + msgArr[0] + "\">" + name + " <span class=\"glyphicon glyphicon-paperclip\"></span></button>\n" +
+                        "<button type=\"button\" class=\"btn btn-default btn-attach-attachment btn-info active\" onclick=\"toggleDocumentSendStatus(this);\" data-media-id=\"" + msgArr[0] + "\">" + safeName + " <span class=\"glyphicon glyphicon-paperclip\"></span></button>\n" +
                         "<button type=\"button\" class=\"btn btn-default btn-view-attachment btn-danger\" onclick=\"openDocument(this);\" data-link=\"" + msgArr[1] + "\"><span class=\"glyphicon glyphicon-search\"></span></button>\n" +
                     "</div>\n");
-                $("#attachments-group2").append("<button type=\"button\" class=\"btn btn-default btn-view-attachment btn-danger\" onclick=\"openDocument(this);\" data-link=\"" + msgArr[1] + "\" data-media-id=\"" + msgArr[0] + "\">" + name + " <span class=\"glyphicon glyphicon-search\"></span></button>");
+                $("#attachments-group2").append("<button type=\"button\" class=\"btn btn-default btn-view-attachment btn-danger\" onclick=\"openDocument(this);\" data-link=\"" + msgArr[1] + "\" data-media-id=\"" + msgArr[0] + "\">" + safeName + " <span class=\"glyphicon glyphicon-search\"></span></button>");
                 $("#attachment-counter1").text(parseInt($("#attachment-counter1").text()) + 1);
             }
             else
             {
                 $("#attachments-group").append("<div class=\"btn-group\">\n" +
-                        "<button type=\"button\" class=\"btn btn-default btn-attach-attachment btn-info active\" onclick=\"toggleDocumentSendStatus(this);\" data-media-id=\"" + msgArr[0] + "\">" + name + " <span class=\"glyphicon glyphicon-paperclip\"></span></button>\n" +
+                        "<button type=\"button\" class=\"btn btn-default btn-attach-attachment btn-info active\" onclick=\"toggleDocumentSendStatus(this);\" data-media-id=\"" + msgArr[0] + "\">" + safeName + " <span class=\"glyphicon glyphicon-paperclip\"></span></button>\n" +
                         "<button type=\"button\" class=\"btn btn-default btn-view-attachment\" onclick=\"openDocument(this);\" data-link=\"" + msgArr[1] + "\"><span class=\"glyphicon glyphicon-search\"></span></button>\n" +
                     "</div>\n");
-                $("#attachments-group2").append("<button type=\"button\" class=\"btn btn-default btn-view-attachment\" onclick=\"openDocument(this);\" data-link=\"" + msgArr[1] + "\" data-media-id=\"" + msgArr[0] + "\">" + name + " <span class=\"glyphicon glyphicon-search\"></span></button>");
+                $("#attachments-group2").append("<button type=\"button\" class=\"btn btn-default btn-view-attachment\" onclick=\"openDocument(this);\" data-link=\"" + msgArr[1] + "\" data-media-id=\"" + msgArr[0] + "\">" + safeName + " <span class=\"glyphicon glyphicon-search\"></span></button>");
                 $("#attachment-counter1").text(parseInt($("#attachment-counter1").text()) + 1);
             }
         }
@@ -417,7 +436,7 @@ function uploadDocument(nodeId, name, data) {
 
 function takeOverLockedOrderItem(id)
 {
-    $.getJSON("/OrderItemSurface/TakeOverLockedOrderItem?nodeId=" + id, function (json) {
+    $.post("/OrderItemSurface/TakeOverLockedOrderItem?nodeId=" + id, function (json) {
         alert(json.Message);
         if (json.Success) {
             loadOrderItemDetails(id);
@@ -439,23 +458,6 @@ function loadOrderItemDetails(id, cb)
     );
 }
 
-function reapplyListFilterAndUpdateCounters()
-{
-    // Check if we have a manually triggered filter change pending, if so we should animate
-    var animate = $("#filter-buttons").data("pending-filter-change") == "1";
-    $("#filter-buttons").data("pending-filter-change", "0");
-    applyListFilter($("#filter-buttons").find("[class~='active']").attr("value"), animate);
-    updateFilterButtonCounters();
-}
-
-function reapplyLibraryListFilterAndUpdateCounters() {
-    // Check if we have a manually triggered filter change pending, if so we should animate
-    var animate = $("#library-filter-buttons").data("pending-filter-change") == "1";
-    $("#library-filter-buttons").data("pending-filter-change", "0");
-    applyLibraryListFilter($("#library-filter-buttons").find("[class~='active']").attr("value"), animate);
-    updateLibraryFilterButtonCounters();
-}
-
 function reapplyFiltersAndUpdateCounters() {
     var statusfilterupdate = $("#filter-buttons").data("pending-filter-change") == "1";
     var libraryfilterupdate = $("#library-filter-buttons").data("pending-filter-change") == "1";
@@ -468,22 +470,6 @@ function reapplyFiltersAndUpdateCounters() {
     }
     updateFilterButtonCounters();
     updateLibraryFilterButtonCounters();
-}
-
-function resetListFilterAndUpdateCounters()
-{
-    $("#filter-buttons").find("[class~='active']").removeClass("active");
-    $("#status00-button").addClass("active");
-    applyListFilter("", false);
-    updateFilterButtonCounters();
-}
-
-function resetFilterButtons()
-{
-    $("#library-filter-buttons").find(".active").removeClass("active");
-    $("#library00-button").addClass("active");
-    $("#filter-buttons").find(".active").removeClass("active");
-    $("#status00-button").addClass("active");
 }
 
 function applyListFilter(filter, animate)
@@ -595,6 +581,19 @@ function setCounterOrHide(elem, count) {
     elem.parent().toggleClass("hidden", count == 0);
 }
 
+// "2030-01-02T10:00:00(.1234567)" (System.Text.Json, the server's local time) -> .NET DateTime.Ticks
+// as a string, exactly as the list page renders it. Read from the text, not through Date, so the
+// browser's own time zone plays no part. Null if the value can't be read.
+function dotNetTicks(isoDate) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?/.exec(isoDate || "");
+    if (!m) {
+        return null;
+    }
+    var ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    var fraction = BigInt(((m[7] || "") + "0000000").substr(0, 7));
+    return ((BigInt(ms) + BigInt(62135596800000)) * BigInt(10000) + fraction).toString();
+}
+
 // Load OrderItem Summary (first row in list)
 function loadOrderItemSummary(id)
 {
@@ -603,19 +602,13 @@ function loadOrderItemSummary(id)
             // Move this somewhere else...
             var purchaseLibraries = ['HB', 'ACE'];
 
-            // Update follow up date.
-            // TODO: Fix culture sensitive date string creation.
-            // json.FollowUpDate used to arrive as the old ASP.NET AJAX "/Date(ticks)/" wire format
-            // (Web API's pre-System.Text.Json default). OrderItemSurfaceController.GetOrderItem's
-            // plain Json(orderItem) now serializes DateTime as a normal ISO-8601 string instead, so
-            // the old regex always returned null and this threw "Cannot read properties of null
-            // (reading '1')" - silently, since it's only ever reached from the SignalR
-            // updateStream handler (fas 11 browser verification, 2026-09-22: found while
-            // characterizing a Bok order's otherwise-unreachable Leverans view, not the
-            // two-window live-update test itself - the sandbox is still too CPU-constrained for
-            // that, see TODO's "SignalR-realtidsuppdateringar" entry).
-            var followUpDate = new Date(json.FollowUpDate);
-            $("#" + json.NodeId + " div[data-column='createDate']").text(followUpDate.getFullYear() + "-" + ("00" + (followUpDate.getMonth() + 1)).substr(-2) + "-" + ("00" + followUpDate.getDate()).substr(-2));
+            // Update the follow-up date the list sorts on (data-fud on the status cell, .NET ticks
+            // like the server renders it). This used to write a "createDate" column the list
+            // doesn't have, so a changed date never reached the sort until the page was reloaded.
+            var fud = dotNetTicks(json.FollowUpDate);
+            if (fud !== null) {
+                $("#" + json.NodeId + " div[data-column='status']").attr("data-fud", fud).data("fud", fud);
+            }
 
             // Update type
             var typeText = json.Type || '';
@@ -641,7 +634,7 @@ function loadOrderItemSummary(id)
             if (statusClassAttr != null) {
                 var match = statusClassAttr.match(/chillin-status-[0-9]{2}/)
                 if (match) {
-                    statusClass = statusClassAttr.match()[0];
+                    statusClass = match[0];
                 } else {
                     statusClass = "-1";
                 }
@@ -686,7 +679,7 @@ function loadOrderItemSummary(id)
 
 function setOrderItemStatus(node, status) {
     lockScreen();
-    $.getJSON("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status, function (json) {
+    $.post("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -702,7 +695,7 @@ function setOrderItemStatus(node, status) {
 
 function setOrderItemStatusAndCancellationReason(node, status, reason) {
     lockScreen();
-    $.getJSON("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&cancellationReasonId=" + reason, function (json) {
+    $.post("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&cancellationReasonId=" + reason, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -718,7 +711,7 @@ function setOrderItemStatusAndCancellationReason(node, status, reason) {
 
 function setOrderItemStatusAndPurchasedMaterial(node, status, material) {
     lockScreen();
-    $.getJSON("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&purchasedMaterialId=" + material, function (json) {
+    $.post("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&purchasedMaterialId=" + material, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -736,7 +729,7 @@ function setOrderItemStatusAndPurchasedMaterial(node, status, material) {
 
 function setOrderItemType(node, type) {
     lockScreen();
-    $.getJSON("/OrderItemTypeSurface/SetOrderItemType?orderNodeId=" + node + "&typeId=" + type, function (json) {
+    $.post("/OrderItemTypeSurface/SetOrderItemType?orderNodeId=" + node + "&typeId=" + type, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -768,7 +761,7 @@ function makeDuplicate(node) {
 
 function setOrderItemDeliveryLibrary(node, deliveryLibrary) {
     lockScreen();
-    $.getJSON("/OrderItemDeliveryLibrarySurface/SetOrderItemDeliveryLibrary?orderNodeId=" + node + "&deliveryLibraryId=" + deliveryLibrary, function (json) {
+    $.post("/OrderItemDeliveryLibrarySurface/SetOrderItemDeliveryLibrary?orderNodeId=" + node + "&deliveryLibraryId=" + deliveryLibrary, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -784,7 +777,7 @@ function setOrderItemDeliveryLibrary(node, deliveryLibrary) {
 
 function setOrderItemPurchaseLibrary(node, purchaseLibrary) {
     lockScreen();
-    $.getJSON("/OrderItemPurchaseLibrarySurface/SetOrderItemPurchaseLibrary?orderNodeId=" + node + "&purchaseLibrary=" + purchaseLibrary, function (json) {
+    $.post("/OrderItemPurchaseLibrarySurface/SetOrderItemPurchaseLibrary?orderNodeId=" + node + "&purchaseLibrary=" + purchaseLibrary, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -820,49 +813,6 @@ function setOrderItemArticleAvailableForPickup(node, maildata, logMsg) {
     });
 }
 
-function TEMPsetOrderItemDeliveryReceived(node, bookId, dueDate, providerInformation, maildata, logMsg, readOnlyAtLibrary) {
-    lockScreen();
-    $.post("/OrderItemReceiveBookSurface/SetOrderItemDeliveryReceived", {
-        packJson: JSON.stringify({
-            orderNodeId: node,
-            bookId: bookId,
-            dueDate: dueDate,
-            providerInformation: providerInformation,
-            mailData: maildata,
-            logMsg: logMsg,
-            readOnlyAtLibrary: readOnlyAtLibrary
-        })
-    }, function (json) {
-        if (json.Success) {
-            loadOrderItemDetails(node);
-        }
-        else {
-            alert(json.Message);
-        }
-        unlockScreen();
-    }).fail(function (jqxhr, textStatus, error) {
-        alert("Error: " + textStatus + " " + error);
-        unlockScreen();
-    });
-}
-
-function lendBook(id) {
-  lockScreen();
-  $.post("/BookCirculationSurface/Loaned", {
-    nodeId: id,
-  }, function (json) {
-    if (json.Success) {
-      $("#statusActions").html("Bok utlånad.");
-    } else {
-      alert(json.Message);
-    }
-    unlockScreen();
-  }).fail(function (jqxhr, textStatus, error) {
-    alert("Error: " + textStatus + " " + error);
-    unlockScreen();
-  });
-}
-
 function setOrderItemDeliveryReceived(node, bookId, dueDate, providerInformation, logMsg, readOnlyAtLibrary, title, orderId, pickUpServicePoint, folioUserId) {
   lockScreen();
   $.post("/OrderItemReceiveBookSurface/SetOrderItemDeliveryReceived", {
@@ -892,33 +842,6 @@ function setOrderItemDeliveryReceived(node, bookId, dueDate, providerInformation
   });
 }
 
-function setOrderItemDeliveryReceivedAtBranch(nodeId) {
-    lockScreen();
-    $.post("/OrderItemReceiveBookSurface/SetOrderItemDeliveryReceivedAtBranch", {
-        nodeId: nodeId
-    }, function (json) {
-        if (json.Success) {
-          alert(json.Message);
-        }
-        else {
-            alert(json.Message);
-        }
-        unlockScreen();
-    }).fail(function (jqxhr, textStatus, error) {
-        alert("Error: " + textStatus + " " + error);
-        unlockScreen();
-    });
-}
-
-function loadLogItems(id)
-{
-    $.getJSON("/LogItemSurface/GetLogItems?nodeid="+id, function (data) {
-        $.each(data, function (item) {
-            $('#log-' + id).append("<div class=\"row log-item\"><div class=\"col-sm-3\"><span class=\"log-createdate\">" + data[item].CreateDate + "</span> <span class=\"log-membername\">" + data[item].MemberName + "</span></div><div class=\"col-sm-1\"><span class=\"log-type\">" + data[item].Type + "</div><div class=\"col-sm-6\"><span class=\"log-message\">" + replaceURLWithHTMLLinks(data[item].Message) + "</span></div></div>");
-        });
-    });
-}
-
 /* Set new property values for Provider from form */
 
 function setOrderItemProvider(nodeId, providerName, providerOrderId, providerInformation, followUpDate, patronAccountActive, updateStatusAndFollowUpDate)
@@ -928,7 +851,7 @@ function setOrderItemProvider(nodeId, providerName, providerOrderId, providerInf
 	if (typeof patronAccountActive !== "undefined" || confirm("Information från FOLIO om låntagarens konto är aktivt saknas. Vill du fortsätta med beställningen ändå?")) {
 		if (patronAccountActive || typeof patronAccountActive === "undefined" || confirm("Det ser ut som att låntagarens konto i FOLIO är inaktivt. Vill du fortsätta ändå?")) {
 			lockScreen();
-			$.getJSON("/OrderItemProviderSurface/SetProvider", {
+			$.post("/OrderItemProviderSurface/SetProvider", {
 				nodeId: nodeId,
 				providerName: providerName,
 				providerOrderId: providerOrderId.trim(),
@@ -1127,7 +1050,7 @@ function writeLogItem(nodeId, message, type, followUpDate, statusId, cancellatio
                 alert(json.Message);
             }
             unlockScreen();
-        }).error(function () {
+        }).fail(function () {
             unlockScreen();
         });
         return true;
@@ -1138,28 +1061,18 @@ function writeLogItem(nodeId, message, type, followUpDate, statusId, cancellatio
     }
 }
 
-function fetchDataFromSierraUsingLibraryCardNumber(orderItemNodeId, lcn, cache) {
+function fetchDataFromSierraUsingSierraId(orderItemNodeId, sierraId, cache) {
     cache = typeof cache !== "undefined" ? cache : true;
     lockScreen();
-    $.post("/OrderItemPatronDataSurface/FetchPatronDataUsingLcn", { orderItemNodeId: orderItemNodeId, lcn: lcn, cache: cache }).done(function (json) {
+    $.post("/OrderItemPatronDataSurface/FetchPatronDataUsingSierraId", { orderItemNodeId: orderItemNodeId, sierraId: sierraId, cache: cache }).done(function (json) {
         if (json.Success) {
             loadOrderItemDetails(orderItemNodeId);
         } else {
             alert(json.Message);
         }
         unlockScreen();
-    });
-}
-
-function fetchDataFromSierraUsingSierraId(orderItemNodeId, sierraId, cache) {
-    cache = typeof cache !== "undefined" ? cache : true;
-    lockScreen();
-    $.getJSON("/OrderItemPatronDataSurface/FetchPatronDataUsingSierraId", { orderItemNodeId: orderItemNodeId, sierraId: sierraId, cache: cache }).done(function (json) {
-        if (json.Success) {
-            loadOrderItemDetails(orderItemNodeId);
-        } else {
-            alert(json.Message);
-        }
+    }).fail(function (jqxhr, textStatus, error) {
+        alert("Error: " + textStatus + " " + error);
         unlockScreen();
     });
 }
