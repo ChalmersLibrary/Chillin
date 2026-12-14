@@ -11,12 +11,7 @@ namespace Chalmers.ILL.Members
     // effect immediately without an app restart.
     public class MemberAdminService : IMemberAdminService
     {
-        // Same IdentityV2-compatibility hasher as FileMembershipProvider - see the comment there.
-        private static readonly PasswordHasher<MemberAccount> _hasher =
-            new PasswordHasher<MemberAccount>(Options.Create(new PasswordHasherOptions
-            {
-                CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
-            }));
+        private static readonly PasswordHasher<MemberAccount> _hasher = MemberPasswords.Hasher;
 
         private readonly Func<List<MemberAccount>> _load;
         private readonly Action<Action<List<MemberAccount>>> _update;

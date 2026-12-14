@@ -72,6 +72,21 @@ namespace Chalmers.ILL.Tests.Controllers
         }
 
         [TestMethod]
+        public async Task HandleLogin_AfterTooManyFailures_DoesNotTryThePasswordAnymore()
+        {
+            var tried = 0;
+            var throttle = new Chalmers.ILL.Members.LoginThrottle();
+            var controller = NewController((u, p) => { tried++; return p == "correct"; }, u => Array.Empty<string>(), (ctx, login, roles) => Task.CompletedTask, throttle);
+
+            for (var i = 0; i < Chalmers.ILL.Members.LoginThrottle.MaxPerLogin; i++)
+                await controller.HandleLogin(new Models.LoginModel { Login = "alice", Password = "wrong" });
+            var result = await controller.HandleLogin(new Models.LoginModel { Login = "alice", Password = "correct" }) as RedirectResult;
+
+            Assert.AreEqual(Chalmers.ILL.Members.LoginThrottle.MaxPerLogin, tried);
+            Assert.AreEqual("/ChalmersILLLoginPage?error=too-many-attempts", result.Url);
+        }
+
+        [TestMethod]
         public void HandleLogin_HasValidateAntiForgeryTokenAttribute()
         {
             // Login had no CSRF protection at all (see TODO-remove-dotnet-framework.md, fas 3).
@@ -80,9 +95,9 @@ namespace Chalmers.ILL.Tests.Controllers
             Assert.IsTrue(method.GetCustomAttributes(typeof(ValidateAntiForgeryTokenAttribute), true).Any());
         }
 
-        private static LoginSurfaceController NewController(Func<string, string, bool> validateUser, Func<string, IEnumerable<string>> getRolesForUser, Func<HttpContext, string, IEnumerable<string>, Task> signIn)
+        private static LoginSurfaceController NewController(Func<string, string, bool> validateUser, Func<string, IEnumerable<string>> getRolesForUser, Func<HttpContext, string, IEnumerable<string>, Task> signIn, Chalmers.ILL.Members.LoginThrottle throttle = null)
         {
-            var controller = new LoginSurfaceController(validateUser, getRolesForUser, signIn, new StubChillinConfiguration());
+            var controller = new LoginSurfaceController(validateUser, getRolesForUser, signIn, new StubChillinConfiguration(), throttle);
             var httpContext = new DefaultHttpContext();
             controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
             return controller;

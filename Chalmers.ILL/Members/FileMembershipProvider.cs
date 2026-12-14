@@ -12,16 +12,8 @@ namespace Chalmers.ILL.Members
     // are implemented, so the NotSupportedException stubs the base class required are gone too.
     public class FileMembershipProvider
     {
-        private static readonly PasswordHasher<MemberAccount> _hasher =
-            new PasswordHasher<MemberAccount>(Options.Create(new PasswordHasherOptions
-            {
-                // System.Web.Helpers.Crypto.HashPassword/VerifyHashedPassword (PBKDF2-HMAC-SHA1,
-                // 1000 iterations, 128-bit salt, 256-bit subkey, 0x00 format marker) is
-                // byte-for-byte the same format PasswordHasher<T> produces in IdentityV2
-                // compatibility mode, so existing hashes in members.json keep working - no forced
-                // password reset for this migration (unlike the Umbraco removal).
-                CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
-            }));
+        private static readonly PasswordHasher<MemberAccount> _hasher = MemberPasswords.Hasher;
+        private static readonly log4net.ILog _log = log4net.LogManager.GetLogger(typeof(FileMembershipProvider));
 
         private readonly Func<List<MemberAccount>> _loadAccounts;
         private readonly Action<Action<List<MemberAccount>>> _updateAccounts;
@@ -36,7 +28,33 @@ namespace Chalmers.ILL.Members
         public bool ValidateUser(string username, string password)
         {
             var account = FindAccount(username);
-            return account != null && !string.IsNullOrEmpty(account.PasswordHash) && Verify(account, password);
+            if (account == null || string.IsNullOrEmpty(account.PasswordHash))
+                return false;
+
+            var result = _hasher.VerifyHashedPassword(account, account.PasswordHash, password);
+            if (result == PasswordVerificationResult.SuccessRehashNeeded)
+                Rehash(username, account.PasswordHash, password);
+            return result != PasswordVerificationResult.Failed;
+        }
+
+        // An older hash format (see MemberPasswords) is replaced the first time the password is
+        // known to be right. A failure here costs nothing but the upgrade, so the login still
+        // goes through.
+        private void Rehash(string username, string oldHash, string password)
+        {
+            try
+            {
+                _updateAccounts(accounts =>
+                {
+                    var account = accounts.FirstOrDefault(a => IsMatch(a, username));
+                    if (account != null && account.PasswordHash == oldHash)
+                        account.PasswordHash = _hasher.HashPassword(account, password);
+                });
+            }
+            catch (Exception e)
+            {
+                _log.Warn("Kunde inte spara lösenordshashen i nytt format för " + username + ".", e);
+            }
         }
 
         public MemberAccount GetUser(string username) => FindAccount(username);

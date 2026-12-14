@@ -21,6 +21,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         readonly Func<string, IEnumerable<string>> _getRolesForUser;
         readonly Func<HttpContext, string, IEnumerable<string>, Task> _signIn;
         readonly IChillinConfiguration _config;
+        readonly LoginThrottle _throttle;
 
         // Without this attribute, ASP.NET Core's ActivatorUtilities can't tell this constructor
         // apart from the test-only one below (both have parameter types it could, in principle,
@@ -28,19 +29,20 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         // argument types" at the first real request - invisible to unit tests, which construct
         // the controller directly and never go through DI at all.
         [ActivatorUtilitiesConstructor]
-        public LoginSurfaceController(FileMembershipProvider membershipProvider, FileRoleProvider roleProvider, IChillinConfiguration config)
-            : this(membershipProvider.ValidateUser, roleProvider.GetRolesForUser, SignInWithCookie, config)
+        public LoginSurfaceController(FileMembershipProvider membershipProvider, FileRoleProvider roleProvider, IChillinConfiguration config, LoginThrottle throttle)
+            : this(membershipProvider.ValidateUser, roleProvider.GetRolesForUser, SignInWithCookie, config, throttle)
         {
         }
 
         // Allows tests to control the membership/role outcome and avoid a real cookie sign-in,
         // without a configured Membership/Role provider.
-        public LoginSurfaceController(Func<string, string, bool> validateUser, Func<string, IEnumerable<string>> getRolesForUser, Func<HttpContext, string, IEnumerable<string>, Task> signIn, IChillinConfiguration config)
+        public LoginSurfaceController(Func<string, string, bool> validateUser, Func<string, IEnumerable<string>> getRolesForUser, Func<HttpContext, string, IEnumerable<string>, Task> signIn, IChillinConfiguration config, LoginThrottle throttle = null)
         {
             _validateUser = validateUser;
             _getRolesForUser = getRolesForUser;
             _signIn = signIn;
             _config = config;
+            _throttle = throttle ?? new LoginThrottle();
         }
 
         // Was FormsAuthentication.SetAuthCookie(model.Login, false) plus a separate, live
@@ -72,8 +74,16 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             if (!ModelState.IsValid)
                 return Redirect(LoginPageUrl + "?error=invalid-model");
 
+            var address = HttpContext.Connection.RemoteIpAddress?.ToString();
+            if (_throttle.IsBlocked(address, model.Login))
+                return Redirect(LoginPageUrl + "?error=too-many-attempts");
+
             if (!_validateUser(model.Login, model.Password))
+            {
+                _throttle.Failed(address, model.Login);
                 return Redirect(LoginPageUrl + "?error=invalid-member");
+            }
+            _throttle.Succeeded(model.Login);
 
             var roles = _getRolesForUser(model.Login).ToList();
             await _signIn(HttpContext, model.Login, roles);

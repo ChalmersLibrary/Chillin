@@ -2940,12 +2940,19 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
   `SetOrderItemPurchaseLibrary`, `SetProvider`, `FetchPatronDataUsingSierraId`; lås-actionerna i
   `OrderItemSurfaceController` saknar verb). Beslut: global
   `AutoValidateAntiforgeryToken` med token-header i `$.ajaxSetup`, eller bara GET → POST?
-- [ ] ❓ **QR-endpointen för mottagning på filial** — `OrderItemReceivedAtBranchSurfaceController`.
+  Beslut 2026-12-14 (användaren): POST för de ändrande actionerna och global antiforgery med token i
+  `$.ajaxSetup`.
+- [x] ❓ **QR-endpointen för mottagning på filial** — `OrderItemReceivedAtBranchSurfaceController`.
   Signerad länk på nya följesedlar, plus begränsning av anropstakten? Hänger ihop med punkten om
   redan utskrivna följesedlar i fas 11.
-- [ ] ❓ **Begränsa inloggningsförsök och stärk lösenordshasharna** — `LoginSurfaceController`,
+  Avgjort 2026-12-14 (användaren): behålls som den är. Den som tar emot ska kunna skanna utan att logga
+  in, och QR-koden når bara den som har följesedeln.
+- [x] ❓ **Begränsa inloggningsförsök och stärk lösenordshasharna** — `LoginSurfaceController`,
   `FileMembershipProvider` (IdentityV2). Rate limiter per IP+login; IdentityV3 med omhashning vid
   inloggning?
+  Gjort 2026-12-14 (beslut med användaren): `LoginThrottle` (10 misslyckade försök per login, 30 per
+  adress, inom 15 minuter; nollställs av lyckad inloggning). `MemberPasswords` är den gemensamma
+  hashern, nu IdentityV3; V2-hashar fungerar och skrivs om vid nästa lyckade inloggning.
 - [x] **Borttaget eller nedgraderat konto behåller sin session** — rollerna ligger i cookien (14 dagar
   glidande). Läs om kontot i `OnValidatePrincipal`.
   Gjort 2026-12-14: `MemberSessionValidator` (30 s cache, ser appens egna sparningar direkt). `MemberSessionValidatorTest`,
@@ -2983,6 +2990,8 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 
 ### Claudeborgen
 
+  Avgjort 2026-12-14 (användaren): behålls så tills vidare, men punkten står kvar för att kontrolleras
+  längre fram.
 - [x] **Misslyckad push tappar rundans arbete** — `runner/lib/workspace.mjs:110-111`,
   `round.mjs:104-109,150-157`: nästa `prepare` kör `checkout -B` och kastar commiten; misslyckas svaret
   efter push rapporteras felaktigt "Inget har pushats" och commiten registreras aldrig.

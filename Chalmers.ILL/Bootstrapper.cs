@@ -101,6 +101,7 @@ namespace Chalmers.ILL
                 () => MemberFileStore.Load(membersPath),
                 mutate => MemberFileStore.Update(membersPath, mutate)));
             services.AddSingleton(_ => new FileRoleProvider(() => MemberFileStore.Load(membersPath)));
+            services.AddSingleton(new LoginThrottle());
             services.AddSingleton(new MemberSessionValidator(() => MemberFileStore.Load(membersPath), () => MemberFileStore.Version));
 
             // Create all our singleton type instances.
