@@ -1,0 +1,12 @@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@* Gives every same-origin jQuery request the antiforgery token as a header, which the global
+   AutoValidateAntiforgeryToken filter (App_Start/FilterConfig.cs) asks for on every POST.
+   Include right after jQuery. Never sent to another origin. *@
+<meta name="request-verification-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+<script>
+    (function (token) {
+        $.ajaxPrefilter(function (options, originalOptions, xhr) {
+            if (!options.crossDomain) xhr.setRequestHeader("RequestVerificationToken", token);
+        });
+    })($('meta[name="request-verification-token"]').attr("content"));
+</script>

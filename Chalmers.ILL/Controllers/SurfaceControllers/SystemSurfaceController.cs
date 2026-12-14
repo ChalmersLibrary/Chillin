@@ -16,6 +16,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
     // below), so it must be exempt from the global AuthorizeAttribute or the cron server just
     // gets redirected to the login page and every automated job silently stops running.
     [AllowAnonymous]
+    [IgnoreAntiforgeryToken] // called by cron, not from a page
     public class SystemSurfaceController : Controller
     {
         public static int TIME_BASED_UPDATE_OF_ORDER_EVENT_TYPE { get { return 19; } }

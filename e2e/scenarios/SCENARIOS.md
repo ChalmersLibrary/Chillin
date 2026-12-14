@@ -82,6 +82,7 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | API-003 | Okänt ordernummer besvaras i stället för att krascha | `tests/api.spec.ts` |
 | API-004 | Cirkulations-endpointsen kräver inloggning | `tests/api.spec.ts` |
 | API-005 | Sierra-endpointen svarar utan inloggning, med CORS | `tests/api.spec.ts` |
+| API-006 | En ändring kräver POST med sidans token | `tests/api.spec.ts` |
 | STAT-001 | Antal ordrar per variabel ger en tabell med siffror | `tests/statistics.spec.ts` |
 | STAT-002 | Medel- och medianvärde av handläggningstid går att välja och räknas ut | `tests/statistics.spec.ts` |
 | STAT-004 | CSV-exporten innehåller samma siffror som tabellen | `tests/statistics.spec.ts` |

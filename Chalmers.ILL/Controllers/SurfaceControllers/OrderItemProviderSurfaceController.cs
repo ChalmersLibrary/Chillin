@@ -43,7 +43,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
             return PartialView("Chalmers.ILL.Action.Provider", pageModel);
         }
 
-        [HttpGet]
+        [HttpPost]
         [RequiresOrderLock(Parameter = "nodeId")]
         public ActionResult SetProvider(int nodeId, string providerName, string providerOrderId, string providerInformation, string newFollowUpDate, bool updateStatusAndFollowUpDate = true)
         {

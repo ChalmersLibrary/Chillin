@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import { expect, Page } from "@playwright/test";
 
 /**
@@ -58,8 +59,10 @@ export async function createManyOrdersThroughMail(page: Page, label: string, cou
   const start = new StartPage(page);
   await start.goto();
 
+  const headers = await tokenHeader(page);
   for (let i = 0; i < count; i++) {
     const response = await page.request.post("/OrderItemMailSurface/SendMailForNewOrder", {
+      headers,
       form: {
         message: `${label}-${i}`,
         name: `Massa Massasson ${i}`,

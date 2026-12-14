@@ -276,11 +276,11 @@
                                     {
                     <!-- Lock OrderItem to current Member -->
                     <script type="text/javascript">
-                        $.getJSON("/OrderItemSurface/LockOrderItem?nodeId=@Model.OrderItem.NodeId", function (json) {
+                        $.post("/OrderItemSurface/LockOrderItem?nodeId=@Model.OrderItem.NodeId", function (json) {
                             if (json.Success && !$("#@Model.OrderItem.NodeId").hasClass("open")) {
                                 // Closed before the lock landed - closing only releases a lock it
                                 // knows about, so release this one here.
-                                $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=@Model.OrderItem.NodeId");
+                                $.post("/OrderItemSurface/UnlockOrderItem?nodeId=@Model.OrderItem.NodeId");
                             }
                             else if (json.Success) {
                                 $("#@Model.OrderItem.NodeId").attr("data-locked-by-memberid", $("#memberIdContainer").attr("data-memberid"));

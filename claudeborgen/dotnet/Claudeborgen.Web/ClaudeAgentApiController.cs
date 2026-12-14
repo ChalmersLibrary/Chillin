@@ -21,6 +21,7 @@ namespace Claudeborgen
     // JSON in and out is camelCase with string enums, set here rather than inherited from the host's
     // MVC options - the protocol must not change with whatever a host app configures globally.
     [AllowAnonymous]
+    [IgnoreAntiforgeryToken] // the runner authenticates with its bearer token, not a cookie
     [Route("api/claude")]
     public class ClaudeAgentApiController : Controller
     {

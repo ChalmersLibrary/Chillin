@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import { expect, test } from "../fixtures";
 import { OrderListPage } from "../pages/OrderListPage";
 import { createOrderThroughMail } from "../pages/StartPage";
@@ -118,8 +119,9 @@ test.describe("locks", () => {
     // RequiresOrderLockFilter (c8d5ad8) the lock only decided which HTML was rendered, never what
     // could actually be saved.
     const other = await newSession("admin");
-    const response = await other.request.get(
-      `/OrderItemTypeSurface/SetOrderItemType?orderNodeId=${nodeId}&typeId=1`
+    const response = await other.request.post(
+      `/OrderItemTypeSurface/SetOrderItemType?orderNodeId=${nodeId}&typeId=1`,
+      { headers: await tokenHeader(other) }
     );
     expect(response.ok()).toBeTruthy(); // the refusal is a normal JSON answer, not an error status
     const body = await response.json();

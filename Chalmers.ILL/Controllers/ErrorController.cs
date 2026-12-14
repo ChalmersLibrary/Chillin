@@ -11,6 +11,7 @@ namespace Chalmers.ILL.Controllers
     /// Anonymous, because the error may have happened before or during login.
     /// </summary>
     [AllowAnonymous]
+    [IgnoreAntiforgeryToken] // re-executed for a failed request of any method
     [ApiExplorerSettings(IgnoreApi = true)]
     public class ErrorController : Controller
     {

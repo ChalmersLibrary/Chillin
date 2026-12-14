@@ -81,7 +81,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// <param name="sierraId">Sierra identifier.</param>
         /// <param name="cache">If we should fetch data from cache or not.</param>
         /// <returns>Result indicating how the request went.</returns>
-        [HttpGet]
+        [HttpPost]
         [RequiresOrderLock(Parameter = "orderItemNodeId")]
         public ActionResult FetchPatronDataUsingSierraId(int orderItemNodeId, string sierraId, bool cache = true)
         {

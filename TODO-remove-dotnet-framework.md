@@ -2935,13 +2935,18 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 
 ### Säkerhet och behörighet
 
-- [ ] ❓ **CSRF-skydd** — antiforgery finns bara på inloggning och lösenordsbyte, och flera ändrande
+- [x] ❓ **CSRF-skydd** — antiforgery finns bara på inloggning och lösenordsbyte, och flera ändrande
   actions nås med GET (`SetOrderItemStatus`, `SetOrderItemType`, `SetOrderItemDeliveryLibrary`,
   `SetOrderItemPurchaseLibrary`, `SetProvider`, `FetchPatronDataUsingSierraId`; lås-actionerna i
   `OrderItemSurfaceController` saknar verb). Beslut: global
   `AutoValidateAntiforgeryToken` med token-header i `$.ajaxSetup`, eller bara GET → POST?
   Beslut 2026-12-14 (användaren): POST för de ändrande actionerna och global antiforgery med token i
   `$.ajaxSetup`.
+  Gjort 2026-12-14: global `AutoValidateAntiforgeryToken` (`FilterConfig`), token som header på alla
+  same-origin-anrop via `Views/Partials/_AntiforgeryAjax.cshtml`. De ändrande actionerna och
+  lås-actionerna är POST. Undantag med `[IgnoreAntiforgeryToken]`: `SystemSurfaceController` (cron),
+  agent-API:t, `BookCirculationSurfaceController` (skanning utifrån) och felsidan. Utloggningen är
+  fortfarande GET. e2e API-006; e2e-hjälparen `support/token.ts` för direkta anrop.
 - [x] ❓ **QR-endpointen för mottagning på filial** — `OrderItemReceivedAtBranchSurfaceController`.
   Signerad länk på nya följesedlar, plus begränsning av anropstakten? Hänger ihop med punkten om
   redan utskrivna följesedlar i fas 11.

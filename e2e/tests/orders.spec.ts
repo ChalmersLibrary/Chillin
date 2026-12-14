@@ -209,7 +209,7 @@ test.describe("orders, the rest of the panel", () => {
     await page.route("**/OrderItemTypeSurface/SetOrderItemType**", (route) =>
       route.fulfill({ status: 500, contentType: "application/json", body: '{"Success":false,"Message":"Framkallat fel i e2e"}' })
     );
-    guard.allow(/500 GET \/OrderItemTypeSurface\/SetOrderItemType/);
+    guard.allow(/500 POST \/OrderItemTypeSurface\/SetOrderItemType/);
     guard.allow(/Framkallat fel i e2e|Error: /);
 
     const complaints: string[] = [];

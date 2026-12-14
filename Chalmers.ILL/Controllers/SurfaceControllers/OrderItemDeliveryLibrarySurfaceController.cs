@@ -29,7 +29,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// <param name="orderNodeId">OrderItem Node Id</param>
         /// <param name="statusId">Delivery library DataType Id</param>
         /// <returns>MVC ActionResult with JSON</returns>
-        [HttpGet]
+        [HttpPost]
         [RequiresOrderLock(Parameter = "orderNodeId")]
         public ActionResult SetOrderItemDeliveryLibrary(int orderNodeId, int deliveryLibraryId)
         {

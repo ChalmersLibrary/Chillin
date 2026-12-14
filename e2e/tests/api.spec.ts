@@ -88,3 +88,17 @@ test.describe("api, without logging in", () => {
     await anonymous.close();
   });
 });
+
+test.describe("api, writes", () => {
+  // Read-only towards the worker's shared data: both requests below are turned away before they
+  // reach the order.
+  test("API-006: a change needs a POST with the page's token", async ({ page }) => {
+    const list = new OrderListPage(page);
+    await list.goto();
+    const nodeId = await list.row("ref-infodisk-014").nodeId();
+    const url = `/OrderItemTypeSurface/SetOrderItemType?orderNodeId=${nodeId}&typeId=1`;
+
+    expect((await page.request.post(url, { maxRedirects: 0 })).status(), "POST without the token").toBe(400);
+    expect((await page.request.get(url, { maxRedirects: 0 })).status(), "GET").toBe(405);
+  });
+});

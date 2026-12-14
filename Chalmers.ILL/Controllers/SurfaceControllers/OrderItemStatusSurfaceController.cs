@@ -30,7 +30,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         /// <param name="orderNodeId">OrderItem Node Id</param>
         /// <param name="statusId">Status property DataType Id</param>
         /// <returns>MVC ActionResult with JSON</returns>
-        [HttpGet]
+        [HttpPost]
         [RequiresOrderLock(Parameter = "orderNodeId")]
         public ActionResult SetOrderItemStatus(int orderNodeId, int statusId, int cancellationReasonId = -1, int purchasedMaterialId = -1)
         {

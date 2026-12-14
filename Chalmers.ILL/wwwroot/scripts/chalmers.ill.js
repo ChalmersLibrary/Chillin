@@ -176,7 +176,7 @@ $(function () {
         // First unlock all visible locked items
         $(".illedit[data-locked-by-memberid]").each(function () {
             var node = $(this);
-            $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
+            $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
                 if (json.Success) {
                     node.removeAttr("data-locked-by-memberid");
                 }
@@ -200,7 +200,7 @@ $(function () {
         }).done(function () {
             if (lockedNodes && lockedNodes.length) {
                 $.each(lockedNodes, function (index, lock) {
-                    $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + lock.NodeId, function (json) {
+                    $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + lock.NodeId, function (json) {
                         if (!json.Success) {
                             alert(json.Message);
                     }
@@ -237,7 +237,7 @@ $(function () {
             // Unlock the OrderItems where we have lock
             $(".illedit[data-locked-by-memberid]").each(function () {
                 var node = $(this);
-                $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
+                $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
                     if (json.Success) {
                         node.removeAttr("data-locked-by-memberid");
                     }
@@ -315,7 +315,7 @@ function closeOrderItem(elem)
     // Unlock the OrderItems where we have lock
     if ($(elem).attr("data-locked-by-memberid")) {
         var node = $(elem);
-        $.getJSON("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
+        $.post("/OrderItemSurface/UnlockOrderItem?nodeId=" + node.attr("id"), function (json) {
             if (json.Success) {
                 node.removeAttr("data-locked-by-memberid");
             }
@@ -436,7 +436,7 @@ function uploadDocument(nodeId, name, data) {
 
 function takeOverLockedOrderItem(id)
 {
-    $.getJSON("/OrderItemSurface/TakeOverLockedOrderItem?nodeId=" + id, function (json) {
+    $.post("/OrderItemSurface/TakeOverLockedOrderItem?nodeId=" + id, function (json) {
         alert(json.Message);
         if (json.Success) {
             loadOrderItemDetails(id);
@@ -679,7 +679,7 @@ function loadOrderItemSummary(id)
 
 function setOrderItemStatus(node, status) {
     lockScreen();
-    $.getJSON("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status, function (json) {
+    $.post("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -695,7 +695,7 @@ function setOrderItemStatus(node, status) {
 
 function setOrderItemStatusAndCancellationReason(node, status, reason) {
     lockScreen();
-    $.getJSON("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&cancellationReasonId=" + reason, function (json) {
+    $.post("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&cancellationReasonId=" + reason, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -711,7 +711,7 @@ function setOrderItemStatusAndCancellationReason(node, status, reason) {
 
 function setOrderItemStatusAndPurchasedMaterial(node, status, material) {
     lockScreen();
-    $.getJSON("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&purchasedMaterialId=" + material, function (json) {
+    $.post("/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=" + node + "&statusId=" + status + "&purchasedMaterialId=" + material, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -729,7 +729,7 @@ function setOrderItemStatusAndPurchasedMaterial(node, status, material) {
 
 function setOrderItemType(node, type) {
     lockScreen();
-    $.getJSON("/OrderItemTypeSurface/SetOrderItemType?orderNodeId=" + node + "&typeId=" + type, function (json) {
+    $.post("/OrderItemTypeSurface/SetOrderItemType?orderNodeId=" + node + "&typeId=" + type, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -761,7 +761,7 @@ function makeDuplicate(node) {
 
 function setOrderItemDeliveryLibrary(node, deliveryLibrary) {
     lockScreen();
-    $.getJSON("/OrderItemDeliveryLibrarySurface/SetOrderItemDeliveryLibrary?orderNodeId=" + node + "&deliveryLibraryId=" + deliveryLibrary, function (json) {
+    $.post("/OrderItemDeliveryLibrarySurface/SetOrderItemDeliveryLibrary?orderNodeId=" + node + "&deliveryLibraryId=" + deliveryLibrary, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -777,7 +777,7 @@ function setOrderItemDeliveryLibrary(node, deliveryLibrary) {
 
 function setOrderItemPurchaseLibrary(node, purchaseLibrary) {
     lockScreen();
-    $.getJSON("/OrderItemPurchaseLibrarySurface/SetOrderItemPurchaseLibrary?orderNodeId=" + node + "&purchaseLibrary=" + purchaseLibrary, function (json) {
+    $.post("/OrderItemPurchaseLibrarySurface/SetOrderItemPurchaseLibrary?orderNodeId=" + node + "&purchaseLibrary=" + purchaseLibrary, function (json) {
         if (json.Success) {
             loadOrderItemDetails(node);
         }
@@ -851,7 +851,7 @@ function setOrderItemProvider(nodeId, providerName, providerOrderId, providerInf
 	if (typeof patronAccountActive !== "undefined" || confirm("Information från FOLIO om låntagarens konto är aktivt saknas. Vill du fortsätta med beställningen ändå?")) {
 		if (patronAccountActive || typeof patronAccountActive === "undefined" || confirm("Det ser ut som att låntagarens konto i FOLIO är inaktivt. Vill du fortsätta ändå?")) {
 			lockScreen();
-			$.getJSON("/OrderItemProviderSurface/SetProvider", {
+			$.post("/OrderItemProviderSurface/SetProvider", {
 				nodeId: nodeId,
 				providerName: providerName,
 				providerOrderId: providerOrderId.trim(),
@@ -1064,7 +1064,7 @@ function writeLogItem(nodeId, message, type, followUpDate, statusId, cancellatio
 function fetchDataFromSierraUsingSierraId(orderItemNodeId, sierraId, cache) {
     cache = typeof cache !== "undefined" ? cache : true;
     lockScreen();
-    $.getJSON("/OrderItemPatronDataSurface/FetchPatronDataUsingSierraId", { orderItemNodeId: orderItemNodeId, sierraId: sierraId, cache: cache }).done(function (json) {
+    $.post("/OrderItemPatronDataSurface/FetchPatronDataUsingSierraId", { orderItemNodeId: orderItemNodeId, sierraId: sierraId, cache: cache }).done(function (json) {
         if (json.Success) {
             loadOrderItemDetails(orderItemNodeId);
         } else {

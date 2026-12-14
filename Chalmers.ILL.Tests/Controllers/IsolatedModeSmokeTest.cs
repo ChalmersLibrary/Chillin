@@ -378,12 +378,40 @@ namespace Chalmers.ILL.Tests.Controllers
                     ["logsSerialized"] = "[]"
                 })
             };
+            await AddPageTokenAsync(client, request);
             var response = await client.SendAsync(request);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
             var body = await response.Content.ReadAsStringAsync();
             StringAssert.Contains(body, "\"Success\":true", "Response should use the PascalCase property name chalmers.ill.js actually reads (json.Success).");
             Assert.IsFalse(body.Contains("\"success\""), "Response must not use camelCase - the client never reads json.success and would silently treat this as a failure.");
+        }
+
+        [TestMethod]
+        public async Task Write_WithoutThePageToken_IsRefused()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            var response = await client.PostAsync("/OrderItemAnonymizationSurface/Anonymize", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["nodeId"] = "1",
+                ["reference"] = "ska inte sparas",
+                ["logsSerialized"] = "[]"
+            }));
+
+            Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        // What chalmers.ill.js sends with every request: the token from the page's meta tag
+        // (Views/Partials/_AntiforgeryAjax.cshtml) as a header.
+        private static async Task AddPageTokenAsync(HttpClient client, HttpRequestMessage request)
+        {
+            var html = await client.GetStringAsync("/");
+            var token = Regex.Match(html, "name=\"request-verification-token\" content=\"([^\"]+)\"").Groups[1].Value;
+            Assert.AreNotEqual("", token, "the start page should carry the token");
+            request.Headers.Add("RequestVerificationToken", token);
         }
 
         // Shared by both view-rendering regression tests above - DevDataSeeder (fas 10) always
@@ -599,6 +627,7 @@ namespace Chalmers.ILL.Tests.Controllers
                     ["purchasedMaterialId"] = "-1"
                 })
             };
+            await AddPageTokenAsync(client, request);
             var response = await client.SendAsync(request);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);

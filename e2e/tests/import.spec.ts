@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import { expect, test } from "../fixtures";
 import { OrderListPage } from "../pages/OrderListPage";
 import { createOrderThroughMail } from "../pages/StartPage";
@@ -111,6 +112,7 @@ test.describe("import", () => {
     // Someone else tries to attach a document to the same order.
     const other = await newSession("admin");
     const response = await other.request.post("/ImportDocumentSurface/ImportFromData", {
+      headers: await tokenHeader(other),
       form: {
         orderItemNodeId: nodeId,
         filename: "smyger-in.pdf",

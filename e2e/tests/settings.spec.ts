@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import { expect, test } from "../fixtures";
 import { LoginPage } from "../pages/LoginPage";
 import { PASSWORD } from "../support/members";
@@ -160,9 +161,9 @@ test.describe("settings, accounts in use", () => {
     const viewerLogin = new LoginPage(viewerPage);
     await viewerLogin.goto();
     await viewerLogin.submit("e2e-befordrad", "e2e-password");
-    const asViewer = await viewerPage.request.get(
+    const asViewer = await viewerPage.request.post(
       "/OrderItemStatusSurface/SetOrderItemStatus?orderNodeId=1&statusId=1",
-      { maxRedirects: 0 }
+      { maxRedirects: 0, headers: await tokenHeader(viewerPage) }
     );
     expect(asViewer.status(), "a Viewer must not be able to change a status").toBe(302);
     await viewer.close();
