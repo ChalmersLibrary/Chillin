@@ -274,6 +274,12 @@ div[data-column="reference"]{
     color: #1f1f1f;
 }
 
+/* The counter on a grey/white button stays white, as in Bootstrap 3.0.3 - 3.4.1 made it dark grey
+   (#333), which with the dark text above made the number unreadable. */
+.btn-default > .badge {
+    background-color: #fff;
+}
+
 /* Indicate that we have pending orders. */
 #orders-button > a[class~="pending-orders"] {
     background-color: #5cb85c;
