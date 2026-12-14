@@ -2957,8 +2957,10 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 - [ ] **`NotificationHub` saknar `[Authorize]`** — `SignalR/NotificationHub.cs`.
 - [ ] **`/Error` finns inte** — `Program.cs:144`; i Production blir varje fel en tom 500 och
   låsskärmen fastnar (anrop utan `.fail`, t.ex. `ChalmersILL.cshtml:59`, `chalmers.ill.js:1144,1157`).
-- [ ] **`ImportFromUrl` hämtar godtyckliga adresser** — blockera privata/link-local adresser och följ
+- [x] **`ImportFromUrl` hämtar godtyckliga adresser** — blockera privata/link-local adresser och följ
   inte omdirigeringar.
+  Gjort 2026-12-13: hämtningen går via `DocumentDownloader` (HttpClient, kontroll vid varje
+  anslutning, storleksgräns). `MediaItemControllersTest`.
 - [ ] **Oescapade värden i DOM** — `ChalmersILLStatisticsPage.cshtml:169,501`,
   `Chalmers.ILL.Action.PatronData.cshtml:107`; sökningen på rad 84 URL-kodar inte frågan.
 - [ ] **Webbläsarbibliotek med kända sårbarheter** — jQuery 2.1.3, Bootstrap 3.0.3, moment 2.9.0 i

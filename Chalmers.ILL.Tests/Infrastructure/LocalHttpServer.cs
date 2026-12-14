@@ -28,6 +28,7 @@ namespace Chalmers.ILL.Tests.Infrastructure
             public string Body = "{}";
             public string ContentType = "application/json";
             public string[] SetCookies = Array.Empty<string>();
+            public (string Name, string Value)[] Headers = Array.Empty<(string, string)>();
         }
 
         private readonly HttpListener _listener = new HttpListener();
@@ -90,6 +91,8 @@ namespace Chalmers.ILL.Tests.Infrastructure
             context.Response.ContentType = response.ContentType;
             foreach (var cookie in response.SetCookies)
                 context.Response.Headers.Add("Set-Cookie", cookie);
+            foreach (var (name, value) in response.Headers)
+                context.Response.Headers.Add(name, value);
             var bytes = Encoding.UTF8.GetBytes(response.Body ?? "");
             context.Response.ContentLength64 = bytes.Length;
             context.Response.OutputStream.Write(bytes, 0, bytes.Length);

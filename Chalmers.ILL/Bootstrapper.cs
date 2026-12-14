@@ -78,6 +78,7 @@ namespace Chalmers.ILL
             services.AddTransient<IChillinTextRepository, FileChillinTextRepository>();
             // Attachments are files under DataPath too, in both modes - Blob Storage is gone.
             services.AddTransient<IMediaItemManager, FileMediaItemManager>();
+            services.AddSingleton(new DocumentDownloader());
 
             // Rebuild now that the seam registrations above exist, so the resolves below can
             // construct their dependencies.
