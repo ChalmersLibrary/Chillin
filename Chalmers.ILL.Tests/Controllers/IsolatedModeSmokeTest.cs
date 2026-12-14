@@ -310,6 +310,38 @@ namespace Chalmers.ILL.Tests.Controllers
             Assert.AreEqual(openTags, closeTags, "Unbalanced <script>/</script> tags - some script content is likely leaking into the visible page.");
         }
 
+        // Saving the provider with the information field left empty stored null (model binding
+        // turns "" into null), and the order view then threw on ProviderInformation.Contains -
+        // the order could no longer be opened.
+        [TestMethod]
+        public async Task RenderOrderItem_AfterSavingAProviderWithoutInformation_StillOpens()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            using var save = new HttpRequestMessage(HttpMethod.Post, "/OrderItemProviderSurface/SetProvider")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["nodeId"] = "1",
+                    ["providerName"] = "Libris",
+                    ["providerOrderId"] = "",
+                    ["providerInformation"] = "",
+                    ["newFollowUpDate"] = "2026-12-20 12:00",
+                    ["updateStatusAndFollowUpDate"] = "true"
+                })
+            };
+            await AddPageTokenAsync(client, save);
+            var saved = await client.SendAsync(save);
+            StringAssert.Contains(await saved.Content.ReadAsStringAsync(), "\"Success\":true");
+
+            var response = await client.GetAsync("/OrderItemSurface/RenderOrderItem?nodeId=1");
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            StringAssert.Contains(await response.Content.ReadAsStringAsync(), "Libris");
+        }
+
         // Found the same way as the test above: opening every tab reachable from the settings page
         // against a freshly seeded (so template-less) DataPath. Views/Partials/Settings/
         // EditTemplates.cshtml did Model.Templates.First().Data to prefill the edit textarea with
