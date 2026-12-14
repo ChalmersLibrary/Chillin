@@ -2968,8 +2968,9 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
   inte omdirigeringar.
   Gjort 2026-12-13: hämtningen går via `DocumentDownloader` (HttpClient, kontroll vid varje
   anslutning, storleksgräns). `MediaItemControllersTest`.
-- [ ] **Oescapade värden i DOM** — `ChalmersILLStatisticsPage.cshtml:169,501`,
+- [x] **Oescapade värden i DOM** — `ChalmersILLStatisticsPage.cshtml:169,501`,
   `Chalmers.ILL.Action.PatronData.cshtml:107`; sökningen på rad 84 URL-kodar inte frågan.
+  Gjort 2026-12-14: `escapeHtml`/`encodeURIComponent`. e2e ORD-016.
 - [ ] **Webbläsarbibliotek med kända sårbarheter** — jQuery 2.1.3, Bootstrap 3.0.3, moment 2.9.0 i
   `wwwroot/lib`. Uppgradering kräver genomkörning i webbläsaren (`.error(` på `chalmers.ill.js:1130`).
 - [ ] ❓ **Publika status-API:t** — `PublicDataSurfaceController` (anonym, CORS `*`) lämnar ut

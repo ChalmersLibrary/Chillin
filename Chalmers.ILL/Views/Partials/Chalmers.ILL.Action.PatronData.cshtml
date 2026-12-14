@@ -81,7 +81,7 @@
     function searchPatronData() {
         var queryText = $("#patron-data-query-input").val();
         if (queryText.length > 2) {
-            $.getJSON("/OrderItemPatronDataSurface/QueryPatronDataFromCache?query=" + queryText, function (json) {
+            $.getJSON("/OrderItemPatronDataSurface/QueryPatronDataFromCache?query=" + encodeURIComponent(queryText), function (json) {
                 if (json.Success) {
                     var data = JSON.parse(json.Message);
                     var list = $("#patron-data-search-result-list");
@@ -105,13 +105,13 @@
                             ("00" + date.getHours()).substr(-2) + ":" + 
                             ("00" + date.getMinutes()).substr(-2);
                         list.append("<div class='row' onclick='selectPatron(this);'>\
-                        <div class='col-sm-2 patron-data-pname'>" + data.first_name + " " + data.last_name + "</div>\
-                        <div class='col-sm-3 patron-data-email'>" + splitAndFix(data.email) + "</div>\
-                        <div class='col-sm-2 patron-data-barcode'>" + splitAndFix(data.barcode) + "</div>\
-                        <div class='col-sm-2 patron-data-pnum'>" + data.pnum + "</div>\
-                        <div class='col-sm-1 patron-data-ptype'>" + data.ptype + "</div>\
+                        <div class='col-sm-2 patron-data-pname'>" + escapeHtml(data.first_name + " " + data.last_name) + "</div>\
+                        <div class='col-sm-3 patron-data-email'>" + escapeHtml(splitAndFix(data.email)) + "</div>\
+                        <div class='col-sm-2 patron-data-barcode'>" + escapeHtml(splitAndFix(data.barcode)) + "</div>\
+                        <div class='col-sm-2 patron-data-pnum'>" + escapeHtml(data.pnum) + "</div>\
+                        <div class='col-sm-1 patron-data-ptype'>" + escapeHtml(data.ptype) + "</div>\
                         <div class='col-sm-2 patron-data-expdate'>" + dateStr + "</div>\
-                        <div class='patron-data-sierraid' style='display:none;'>" + data.id + "</div>\
+                        <div class='patron-data-sierraid' style='display:none;'>" + escapeHtml(data.id) + "</div>\
                     </div>")
                     });
                 } else {

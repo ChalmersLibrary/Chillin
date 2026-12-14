@@ -166,7 +166,7 @@
                         if (res.KeyValues[i].AvailableValues.length > 0) {
                             var filterOptions = $("<ul class='list-group' style='margin-bottom: 0px;'>");
                             for (o = 0; o < res.KeyValues[i].AvailableValues.length; o++) {
-                                filterOptions.append($("<li class='list-group-item' style='padding:0px;'><button type='button' class='btn btn-default' style='width:100%; height:100%; overflow:none;' onclick='$(event.target).toggleClass(\"btn-info\"); return false;'>" + res.KeyValues[i].AvailableValues[o] + "</button></li>"));
+                                filterOptions.append($("<li class='list-group-item' style='padding:0px;'><button type='button' class='btn btn-default' style='width:100%; height:100%; overflow:none;' onclick='$(event.target).toggleClass(\"btn-info\"); return false;'>" + escapeHtml(res.KeyValues[i].AvailableValues[o]) + "</button></li>"));
                             }
 
                             // QueryField, not Key: the index knows these fields by their
@@ -243,7 +243,7 @@
                 });
 
                 if (settingsArr.length > 0) {
-                    filterList.append($("<li class='list-group-item'>" + prettyName + ": " + settingsArr.toString() + "</li>"));
+                    filterList.append($("<li class='list-group-item'>" + escapeHtml(prettyName + ": " + settingsArr.toString()) + "</li>"));
                 }
 
                 if (luceneQuery && settingsArr.length > 0) {
@@ -492,15 +492,15 @@
             if (res.Success) {
                 var headerRow = $("<tr>");
                 for (h = 0; h < headers.length; h++) {
-                    headerRow.append("<th>" + headers[h] + "</th>");
+                    headerRow.append("<th>" + escapeHtml(headers[h]) + "</th>");
                 }
                 var count = 0;
                 $("#data-table").append(headerRow);
                 for (i = 0; i < res.StatisticsData.length; i++) {
                     var tr = $("<tr>");
-                    tr.append("<td>" + res.StatisticsData[i].Name + "</td>");
+                    tr.append("<td>" + escapeHtml(res.StatisticsData[i].Name) + "</td>");
                     for (k = 0; k < res.StatisticsData[i].Values.length; k++) {
-                        tr.append("<td>" + res.StatisticsData[i].Values[k] + "</td>");
+                        tr.append("<td>" + escapeHtml(res.StatisticsData[i].Values[k]) + "</td>");
                     }
                     $("#data-table").append(tr);
 

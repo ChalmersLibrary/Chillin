@@ -38,6 +38,13 @@ namespace Chalmers.ILL.Isolated
                 id = "isolated-4", barcode = "4444444444", pnum = "19000101-0004",
                 first_name = "Inaktiv", last_name = "Inaktivsson", email = "inaktiv@isolated.invalid",
                 ptype = 50, aff = "Ingen tillhörighet", active = false, mblock = "", home_library = "abib"
+            },
+            // Characters that mean something in HTML and in a query string (e2e ORD-016).
+            new SierraModel
+            {
+                id = "isolated-5", barcode = "5555555555", pnum = "19000101-0005",
+                first_name = "Tecken", last_name = "<b>Fet</b> & Co", email = "tecken@isolated.invalid",
+                ptype = 20, aff = "Student", active = true, mblock = "", home_library = "hbib"
             }
         };
 

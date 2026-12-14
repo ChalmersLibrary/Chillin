@@ -70,6 +70,7 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | ORD-013 | Ett misslyckat sparande säger ifrån, och busy-overlayen släpper (regression 1410e49, f1bd8bf) | `tests/orders.spec.ts` |
 | ORD-014 | Orderpanelen öppnas utan JS-fel för varje status (regression 279e039) | `tests/orders.spec.ts` |
 | ORD-015 | HTML i referens och logganteckning visas som text och körs inte, och länkar fungerar | `tests/orders.spec.ts` |
+| ORD-016 | Beställarsökningen skickar hela frågan och visar träffarna som text | `tests/orders.spec.ts` |
 | SET-001 | Nytt lösenord gäller vid nästa inloggning, gammalt slutar gälla | `tests/settings.spec.ts` |
 | SET-002 | Fel nuvarande lösenord nekas, och det gamla fortsätter gälla | `tests/settings.spec.ts` |
 | SET-004 | Mallfliken listar mallar och en ny mall går att skapa (regression edbb71f) | `tests/settings.spec.ts` |

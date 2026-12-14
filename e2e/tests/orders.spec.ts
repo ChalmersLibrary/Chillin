@@ -324,3 +324,26 @@ test.describe("orders, free text with markup", () => {
     await expect(message.locator("a.reflink")).toHaveAttribute("href", link);
   });
 });
+
+test.describe("orders, patron search", () => {
+  test("ORD-016: the patron search sends the whole query and shows the hits as text", async ({ ownApp, guard }) => {
+    guard.allow(/Successfully sent new order/);
+    const { page } = await ownApp();
+    const reference = await createOrderThroughMail(page, "e2e-ord-016");
+
+    const list = new OrderListPage(page);
+    await list.goto();
+    const row = list.row(reference);
+    await row.open();
+    // Like Referens, the button only appears once the order has a type.
+    await row.setType("Bok");
+    await row.details.getByTestId("order-open-patron-data").click();
+
+    // "&" would end the query parameter if the query weren't encoded, and the search would then
+    // look for "<b>Fet</b> " only - or the markup would be taken as markup.
+    const results = page.locator("#patron-data-search-result-list");
+    await page.locator("#patron-data-query-input").fill("<b>Fet</b> & Co");
+    await expect(results.locator(".patron-data-pname")).toHaveText(["Tecken <b>Fet</b> & Co"]);
+    await expect(results.locator("b")).toHaveCount(0);
+  });
+});
