@@ -337,6 +337,9 @@ function lockScreen() {
 }
 
 function unlockScreen() {
+    if (lockLevel == 0) {
+        return;
+    }
     lockLevel--;
     if (lockLevel == 0) {
         fullSiteBusyAnimationStop();
@@ -344,6 +347,21 @@ function unlockScreen() {
         $("#busylock").hide();
     }
 }
+
+/* Many calls only unlock the screen in .done(); if the server answers with an error the lock
+   screen would stay up for good. jQuery runs the global ajaxError after the call's own .fail(),
+   so if nothing is in flight any more and the screen is still locked, nobody is going to unlock
+   it: do it here and say what happened. */
+$(document).ajaxError(function (event, jqxhr) {
+    setTimeout(function () {
+        if (lockLevel > 0 && $.active === 0) {
+            lockLevel = 1;
+            unlockScreen();
+            var message = jqxhr.responseJSON && jqxhr.responseJSON.Message;
+            alert(message || ("Ett fel intr\u00E4ffade (" + jqxhr.status + " " + jqxhr.statusText + ")."));
+        }
+    }, 0);
+});
 
 /* Escapes free text (reference, log messages) before it is put into the page with .html().
    Quotes are left as is on purpose: the text only ends up in element content and in
@@ -1149,6 +1167,9 @@ function fetchDataFromSierraUsingLibraryCardNumber(orderItemNodeId, lcn, cache) 
             alert(json.Message);
         }
         unlockScreen();
+    }).fail(function (jqxhr, textStatus, error) {
+        alert("Error: " + textStatus + " " + error);
+        unlockScreen();
     });
 }
 
@@ -1161,6 +1182,9 @@ function fetchDataFromSierraUsingSierraId(orderItemNodeId, sierraId, cache) {
         } else {
             alert(json.Message);
         }
+        unlockScreen();
+    }).fail(function (jqxhr, textStatus, error) {
+        alert("Error: " + textStatus + " " + error);
         unlockScreen();
     });
 }

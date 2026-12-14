@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Chalmers.ILL.SignalR
@@ -9,6 +10,7 @@ namespace Chalmers.ILL.SignalR
      * The actual notification happens in the notifier class
      */
 
+    [Authorize]
     public class NotificationHub : Hub
     {
     }

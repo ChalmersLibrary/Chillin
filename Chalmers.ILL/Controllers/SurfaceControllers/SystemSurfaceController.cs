@@ -213,11 +213,11 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         // Chillin:TestServer passed, from anywhere; that is what the buttons relied on.
         private bool IsRequestAuthorized()
         {
-            var isLocalhost = Request.Host.Host == "localhost";
-
             // ForwardedHeadersMiddleware (Program.cs) already folds X-Forwarded-For into
             // Connection.RemoteIpAddress, so no manual header parsing is needed here (fas 2).
-            var clientIpAddr = Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+            var remoteIp = Request.HttpContext.Connection.RemoteIpAddress;
+            var isLocalhost = remoteIp != null && System.Net.IPAddress.IsLoopback(remoteIp);
+            var clientIpAddr = remoteIp?.IsIPv4MappedToIPv6 == true ? remoteIp.MapToIPv4().ToString() : remoteIp?.ToString() ?? string.Empty;
 
             var allowedIp = _config.CronServerIpAddress;
             var isCronServer = !String.IsNullOrWhiteSpace(allowedIp) && clientIpAddr == allowedIp;

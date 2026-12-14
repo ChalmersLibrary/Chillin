@@ -23,6 +23,7 @@ namespace Chalmers.ILL.Tests.Controllers
             var controller = new SystemSurfaceController(null, null, null, null, null, searcher, mail, new StubChillinConfiguration());
             var context = new DefaultHttpContext();
             context.Request.Host = new HostString("localhost");
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
             controller.ControllerContext = new ControllerContext { HttpContext = context };
             return controller;
         }
@@ -57,8 +58,38 @@ namespace Chalmers.ILL.Tests.Controllers
                 new Chalmers.ILL.UmbracoApi.ChillinOrderConfiguration(), sources, searcher, mail, new StubChillinConfiguration());
             var context = new DefaultHttpContext();
             context.Request.Host = new HostString("localhost");
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
             controller.ControllerContext = new ControllerContext { HttpContext = context };
             return controller;
+        }
+
+        private static SystemSurfaceController NewControllerFrom(string remoteIp, StubSources sources, string cronServerIp = null)
+        {
+            var controller = new SystemSurfaceController(null, new Chalmers.ILL.Tests.OrderItems.FileOrderItemManagerTest.RecordingNotifier(), null,
+                new Chalmers.ILL.UmbracoApi.ChillinOrderConfiguration(), sources, new EmptySearcher(), new RecordingMailEngine(),
+                new StubChillinConfiguration { CronServerIpAddress = cronServerIp });
+            var context = new DefaultHttpContext();
+            context.Request.Host = new HostString("localhost");
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteIp);
+            controller.ControllerContext = new ControllerContext { HttpContext = context };
+            return controller;
+        }
+
+        [DataTestMethod]
+        [DataRow("127.0.0.1", null, 1)]
+        [DataRow("::1", null, 1)]
+        [DataRow("198.51.100.7", "198.51.100.7", 1)]
+        [DataRow("::ffff:198.51.100.7", "198.51.100.7", 1)]
+        [DataRow("198.51.100.8", "198.51.100.7", 0)]
+        [DataRow("198.51.100.8", null, 0)]
+        public void Update_RunsOnlyForLocalhostOrTheCronServer(string remoteIp, string cronServerIp, int expectedPolls)
+        {
+            var source = new BlockingSource();
+            source.Release.Set();
+
+            NewControllerFrom(remoteIp, new StubSources(source), cronServerIp).Update();
+
+            Assert.AreEqual(expectedPolls, source.Polls);
         }
 
         // A slow poll, the cron server retrying after its timeout, or the manual button: a second

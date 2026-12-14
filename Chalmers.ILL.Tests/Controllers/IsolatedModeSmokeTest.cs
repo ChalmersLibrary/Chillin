@@ -164,6 +164,60 @@ namespace Chalmers.ILL.Tests.Controllers
         }
 
         [TestMethod]
+        public async Task UnhandledError_InProduction_ShowsTheErrorPage()
+        {
+            using var factory = CreateFactory(new Dictionary<string, string> { ["ASPNETCORE_ENVIRONMENT"] = "Production" }, seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            var page = await client.GetAsync("/OrderItemSurface/RenderOrderItem?nodeId=987654");
+            Assert.AreEqual(HttpStatusCode.InternalServerError, page.StatusCode);
+            StringAssert.Contains(await page.Content.ReadAsStringAsync(), "Något gick fel");
+
+            using var ajax = new HttpRequestMessage(HttpMethod.Get, "/OrderItemSurface/RenderOrderItem?nodeId=987654");
+            ajax.Headers.Add("X-Requested-With", "XMLHttpRequest");
+            var json = await client.SendAsync(ajax);
+            Assert.AreEqual(HttpStatusCode.InternalServerError, json.StatusCode);
+            StringAssert.Contains(await json.Content.ReadAsStringAsync(), "\"Success\":false");
+        }
+
+        [TestMethod]
+        public async Task Login_FollowsTheAccountInMembersJson()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+            var membersPath = Path.Combine(factory.Services.GetRequiredService<Chalmers.ILL.Configuration.IChillinConfiguration>().DataPath, "members.json");
+
+            Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/bestaellningar")).StatusCode);
+
+            // An account without roles sees nothing (ViewerReadOnlyFilter).
+            MemberFileStore.Update(membersPath, accounts => accounts[0].Roles = new List<string>());
+            var roleless = await client.GetAsync("/bestaellningar");
+            Assert.AreEqual(HttpStatusCode.Found, roleless.StatusCode);
+            StringAssert.Contains(roleless.Headers.Location.ToString(), "AccessDenied");
+
+            MemberFileStore.Update(membersPath, accounts => accounts.Clear());
+            var removed = await client.GetAsync("/bestaellningar");
+            Assert.AreEqual(HttpStatusCode.Found, removed.StatusCode);
+            StringAssert.Contains(removed.Headers.Location.ToString(), "ChalmersILLLoginPage");
+        }
+
+        [TestMethod]
+        public async Task NotificationHub_Negotiate_NeedsLogin()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            var anonymous = await client.PostAsync("/notificationHub/negotiate?negotiateVersion=1", null);
+            Assert.AreNotEqual(HttpStatusCode.OK, anonymous.StatusCode);
+
+            await LoginAsSuperAdminAsync(client);
+            var loggedIn = await client.PostAsync("/notificationHub/negotiate?negotiateVersion=1", null);
+            Assert.AreEqual(HttpStatusCode.OK, loggedIn.StatusCode);
+        }
+
+        [TestMethod]
         public async Task LoginPage_Unauthenticated_RendersSuccessfully()
         {
             using var factory = CreateFactory();

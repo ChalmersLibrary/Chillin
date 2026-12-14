@@ -2946,17 +2946,24 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 - [ ] ❓ **Begränsa inloggningsförsök och stärk lösenordshasharna** — `LoginSurfaceController`,
   `FileMembershipProvider` (IdentityV2). Rate limiter per IP+login; IdentityV3 med omhashning vid
   inloggning?
-- [ ] **Borttaget eller nedgraderat konto behåller sin session** — rollerna ligger i cookien (14 dagar
+- [x] **Borttaget eller nedgraderat konto behåller sin session** — rollerna ligger i cookien (14 dagar
   glidande). Läs om kontot i `OnValidatePrincipal`.
-- [ ] **Låsidentiteten i `ChalmersILL_memberId`-cookien** — `MemberInfoManager.cs`: går ut efter 1 dag
+  Gjort 2026-12-14: `MemberSessionValidator` (30 s cache, ser appens egna sparningar direkt). `MemberSessionValidatorTest`,
+  `IsolatedModeSmokeTest`.
+- [x] **Låsidentiteten i `ChalmersILL_memberId`-cookien** — `MemberInfoManager.cs`: går ut efter 1 dag
   (då får alla id 0 och delar lås), är osignerad, och ett felaktigt värde ger 500 på varje request.
   Hämta id och namn från inloggningens claims.
-- [ ] **Cron-kontrollen** — `SystemSurfaceController.IsRequestAuthorized`: basera localhost-undantaget
+  Gjort 2026-12-14: `MemberInfoManager` läser inloggningens namn; cookierna tas bort. `MemberInfoManagerTest`.
+- [x] **Cron-kontrollen** — `SystemSurfaceController.IsRequestAuthorized`: basera localhost-undantaget
   på `IPAddress.IsLoopback(Connection.RemoteIpAddress)`; överväg en delad hemlighet som Claudeborgens
   agent-API.
-- [ ] **`NotificationHub` saknar `[Authorize]`** — `SignalR/NotificationHub.cs`.
-- [ ] **`/Error` finns inte** — `Program.cs:144`; i Production blir varje fel en tom 500 och
+  Gjort 2026-12-14: `IsLoopback`; ingen delad hemlighet (cron-servern har fast adress). `SystemSurfaceControllerTest`.
+- [x] **`NotificationHub` saknar `[Authorize]`** — `SignalR/NotificationHub.cs`.
+  Gjort 2026-12-14. `IsolatedModeSmokeTest`.
+- [x] **`/Error` finns inte** — `Program.cs:144`; i Production blir varje fel en tom 500 och
   låsskärmen fastnar (anrop utan `.fail`, t.ex. `ChalmersILL.cshtml:59`, `chalmers.ill.js:1144,1157`).
+  Gjort 2026-12-14: `ErrorController` (sida eller JSON, loggar felet); de tre anropen har felhantering, och ett
+  globalt `ajaxError` släpper låsskärmen när inget annat gör det. `IsolatedModeSmokeTest`.
 - [x] **`ImportFromUrl` hämtar godtyckliga adresser** — blockera privata/link-local adresser och följ
   inte omdirigeringar.
   Gjort 2026-12-13: hämtningen går via `DocumentDownloader` (HttpClient, kontroll vid varje
@@ -2989,7 +2996,8 @@ Punkter märkta ❓ kräver ett beslut av användaren innan de görs; 🖐️ so
 
 - [ ] **SignalR-uppdateringen av listan** — `chalmers.ill.js:617-618` skriver till kolumnen
   `createDate` som inte renderas (uppdatera `data-fud`), och `match()[0]` på rad 644 är alltid tom.
-- [ ] **Reservbilden** — `ChalmersILL.cshtml:59`: `~` i JS-strängen löses inte upp.
+- [x] **Reservbilden** — `ChalmersILL.cshtml:59`: `~` i JS-strängen löses inte upp.
+  Gjort 2026-12-14 tillsammans med `/Error`.
 - [ ] **Död kod** — JS-funktionerna `TEMPsetOrderItemDeliveryReceived`, `lendBook`,
   `setOrderItemDeliveryReceivedAtBranch`, `loadLogItems`, `fetchDataFromSierraUsingLibraryCardNumber`,
   `reapplyListFilterAndUpdateCounters`, `reapplyLibraryListFilterAndUpdateCounters`,

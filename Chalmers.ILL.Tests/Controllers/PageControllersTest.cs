@@ -203,7 +203,6 @@ namespace Chalmers.ILL.Tests.Controllers
             public string GetCurrentMemberText(HttpRequest request, HttpResponse response) => "";
             public string GetCurrentMemberLoginName(HttpRequest request, HttpResponse response) => "";
             public void PopulateModelWithMemberData(HttpRequest request, HttpResponse response, ChalmersILLModel model) { PopulateWasCalled = true; }
-            public void AddMemberToCache(HttpResponse response, int memberId, string memberText, string memberLoginName) { }
             public void ClearMemberCache(HttpResponse response) { ClearCacheWasCalled = true; }
         }
 

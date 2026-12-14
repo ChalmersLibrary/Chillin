@@ -17,6 +17,11 @@ namespace Chalmers.ILL.Members
         // single instance (see Fastställda designbeslut). Reentrant, so Update can call Save.
         private static readonly object _lock = new object();
 
+        // Bumped by every Save, so a cached copy of the accounts (MemberSessionValidator) knows
+        // to read the file again.
+        private static long _version;
+        public static long Version => System.Threading.Interlocked.Read(ref _version);
+
         // For reads (login, role lookup): an unreadable file means no accounts, logged.
         public static List<MemberAccount> Load(string path)
         {
@@ -79,6 +84,7 @@ namespace Chalmers.ILL.Members
                         File.Replace(tempPath, path, null);
                     else
                         File.Move(tempPath, path);
+                    System.Threading.Interlocked.Increment(ref _version);
                 }
                 catch
                 {

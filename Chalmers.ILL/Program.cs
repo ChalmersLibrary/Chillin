@@ -71,6 +71,9 @@ builder.Services
         options.Cookie.Name = "ChalmersILLAuth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
+        // The roles in the cookie follow members.json - see MemberSessionValidator.
+        options.Events.OnValidatePrincipal = context =>
+            context.HttpContext.RequestServices.GetRequiredService<Chalmers.ILL.Members.MemberSessionValidator>().ValidateAsync(context);
     });
 builder.Services.AddAuthorization();
 
