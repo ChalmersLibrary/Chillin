@@ -74,7 +74,6 @@ namespace Chalmers.ILL.Configuration
         // Misc
         string OrderListPageUrl { get; }
         string StatusEditingAtMailSendInfo { get; }
-        string StatisticsUrl { get; }
         bool ShowManualMailFetchingTools { get; }
         string ManualAnonymizationImplementationDate { get; }
     }

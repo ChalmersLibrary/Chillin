@@ -497,6 +497,22 @@ namespace Chalmers.ILL.Tests.Controllers
             Assert.AreEqual(HttpStatusCode.Found, loginResponse.StatusCode, $"Seeded login for '{login}' failed.");
         }
 
+        // The menu's "Statistik" link always goes to the built-in statistics page. It used to be a
+        // setting (StatisticsUrl) pointing at an external Elasticsearch-based page, which is gone.
+        [TestMethod]
+        public async Task Menu_StatisticsLink_GoesToTheBuiltInStatisticsPage()
+        {
+            using var factory = CreateFactory(seedSuperAdminAccount: true);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            await LoginAsSuperAdminAsync(client);
+
+            var html = await client.GetStringAsync("/bestaellningar/");
+            StringAssert.Contains(html, "<a href=\"/ChalmersILLStatisticsPage\">Statistik</a>");
+
+            var page = await client.GetAsync("/ChalmersILLStatisticsPage");
+            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
+        }
+
         // An account explicitly assigned the "Viewer" role can still reach the order list - the
         // restriction is read-only, not no-access.
         [TestMethod]

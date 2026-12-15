@@ -24,13 +24,17 @@ test.describe("smoke, second test in the same worker (warm app)", () => {
   });
 
   test("SMOKE-006: every page in the menu renders", async ({ page }) => {
-    // The menu's "Statistik" link points at Chillin:StatisticsUrl, which is empty in isolated
-    // mode, so the pages are reached by their own routes rather than by clicking the menu.
     for (const path of ["/", "/bestaellningar/", "/bestaellningar/instaellningar/", "/ChalmersILLStatisticsPage"]) {
       const response = await page.goto(path, { waitUntil: "load" });
       expect(response?.status(), `GET ${path}`).toBe(200);
       await expect(page.locator("nav.navbar")).toBeVisible();
     }
+    // The menu's "Statistik" link leads to the built-in statistics page.
+    await page.goto("/bestaellningar/", { waitUntil: "load" });
+    await page.locator(".navbar-right .dropdown-toggle").click();
+    await page.getByRole("link", { name: "Statistik", exact: true }).click();
+    await expect(page).toHaveURL(/\/ChalmersILLStatisticsPage$/);
+    await expect(page.locator("nav.navbar")).toBeVisible();
     // The guard fails the test on any 404 behind these pages - that is how a case-sensitive
     // static-file path would show up on Linux (regression c1062c2).
   });

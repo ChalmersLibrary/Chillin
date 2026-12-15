@@ -92,7 +92,6 @@ namespace Chalmers.ILL.Configuration
 
         public string OrderListPageUrl => Get(nameof(OrderListPageUrl));
         public string StatusEditingAtMailSendInfo => Get(nameof(StatusEditingAtMailSendInfo));
-        public string StatisticsUrl => Get(nameof(StatisticsUrl));
         public bool ShowManualMailFetchingTools => GetBool(nameof(ShowManualMailFetchingTools));
         public string ManualAnonymizationImplementationDate => Get(nameof(ManualAnonymizationImplementationDate));
     }
