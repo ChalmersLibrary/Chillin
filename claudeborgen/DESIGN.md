@@ -176,6 +176,8 @@ Därför finns en lösare väg in: en **chattruta på startsidan**, "Bolla en id
 - **"Gå vidare och bygg detta"** (objektspecialisten) gör idén till ett vanligt arbete.
   Objektspecialistens "Nu bygger vi det här: …" blir ett meddelande i samtalet, och
   nästa varv bygger det i *samma* Claude-session, alltså med hela idédiskussionen i minnet.
+- **"Spara idé och börja på ny"** tömmer rutan. Idén ligger kvar under "Idéer" (2026-12-15; hette
+  tidigare "Ny idé", vilket lätt togs för samma sak som att rensa).
 - **"Rensa diskussion"** tar bort idén. Idéer som legat orörda i 14 dagar (`IdeaRetention`) tas bort
   automatiskt, med Claude-sessionen, enligt samma princip som i [Samtal tas bort](#samtal-tas-bort).
 - **Idéer väntar inte på arbeten.** Runnern har en egen idéloop som svarar parallellt med ett
