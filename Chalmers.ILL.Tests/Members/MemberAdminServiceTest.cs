@@ -50,9 +50,12 @@ namespace Chalmers.ILL.Tests.Members
         {
             var saved = MakeService(out var service, Account("alice", "old"));
 
+            var before = saved.Value?[0].SecurityStamp;
             service.SetPassword("alice", "new-password");
 
             Assert.IsTrue(Verify(saved.Value[0], "new-password"));
+            Assert.IsFalse(string.IsNullOrEmpty(saved.Value[0].SecurityStamp));
+            Assert.AreNotEqual(before, saved.Value[0].SecurityStamp, "a password set by an administrator ends the member's sessions");
         }
 
         [TestMethod]

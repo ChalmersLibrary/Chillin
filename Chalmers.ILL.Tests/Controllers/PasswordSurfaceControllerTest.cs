@@ -82,6 +82,21 @@ namespace Chalmers.ILL.Tests.Controllers
         }
 
         [TestMethod]
+        public async System.Threading.Tasks.Task ChangePassword_TooManyWrongCurrentPasswords_StopsCheckingThem()
+        {
+            var checks = 0;
+            var controller = new PasswordSurfaceController((u, p) => { checks++; return false; }, (u, o, n) => true, throttle: new Chalmers.ILL.Members.LoginThrottle());
+            SetHttpContext(controller);
+            RedirectResult last = null;
+
+            for (var i = 0; i < Chalmers.ILL.Members.LoginThrottle.MaxPerLoginAndAddress + 5; i++)
+                last = await controller.ChangePassword(new Models.PartialPage.Settings.ChangePassword { CurrentPassword = "gissning" + i, NewPassword = "x" }) as RedirectResult;
+
+            Assert.AreEqual(Chalmers.ILL.Members.LoginThrottle.MaxPerLoginAndAddress, checks);
+            Assert.AreEqual("/bestaellningar/instaellningar/?error=too-many-attempts", last.Url);
+        }
+
+        [TestMethod]
         public async System.Threading.Tasks.Task ChangePassword_Succeeded_RenewsThisSessionsCookie()
         {
             string renewedFor = null;

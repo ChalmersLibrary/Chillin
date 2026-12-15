@@ -26,13 +26,46 @@ namespace Chalmers.ILL.Tests.Members
         }
 
         [TestMethod]
-        public void ManyNamesFromOneAddress_DoNotKeepOthersOnThatAddressOut()
+        public void ManyNamesFromOneAddress_AreStoppedAtTheAddressLimit()
         {
             var throttle = NewThrottle();
+            var allowed = 0;
+            for (var i = 0; i < 500; i++)
+                if (throttle.TryBegin("10.0.0.1", "user" + i))
+                    allowed++;
+
+            Assert.AreEqual(LoginThrottle.MaxPerAddress, allowed);
+            Assert.IsFalse(throttle.TryBegin("10.0.0.1", "newcomer"));
+            Assert.IsTrue(throttle.TryBegin("10.0.0.2", "newcomer"), "other addresses are not affected");
+        }
+
+        // Someone behind the campus NAT using up the address limit must not keep out the colleagues
+        // who log in from there.
+        [TestMethod]
+        public void ANameThatHasLoggedInFromTheAddress_GetsInEvenAtTheAddressLimit()
+        {
+            var throttle = NewThrottle();
+            Assert.IsTrue(throttle.TryBegin("10.0.0.1", "librarian"));
+            throttle.Succeeded("10.0.0.1", "librarian");
+            _now += TimeSpan.FromDays(3);
+
             for (var i = 0; i < 500; i++)
                 throttle.TryBegin("10.0.0.1", "user" + i);
 
             Assert.IsTrue(throttle.TryBegin("10.0.0.1", "librarian"));
+        }
+
+        [TestMethod]
+        public void SuccessfulLogins_DoNotUseUpTheAddressLimit()
+        {
+            var throttle = NewThrottle();
+            for (var i = 0; i < LoginThrottle.MaxPerAddress * 2; i++)
+            {
+                Assert.IsTrue(throttle.TryBegin("10.0.0.1", "colleague" + i), "login " + i);
+                throttle.Succeeded("10.0.0.1", "colleague" + i);
+            }
+
+            Assert.IsTrue(throttle.TryBegin("10.0.0.1", "newcomer"));
         }
 
         [TestMethod]

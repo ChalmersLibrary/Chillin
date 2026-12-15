@@ -31,7 +31,7 @@ namespace Chalmers.ILL.Controllers.SurfaceControllers
         [ActivatorUtilitiesConstructor]
         public LoginSurfaceController(FileMembershipProvider membershipProvider, FileRoleProvider roleProvider, IChillinConfiguration config, LoginThrottle throttle)
             : this(membershipProvider.ValidateUser, roleProvider.GetRolesForUser,
-                (ctx, login, roles) => MemberClaims.SignInAsync(ctx, login, roles, MemberClaims.PasswordStamp(membershipProvider.GetUser(login)?.PasswordHash)),
+                (ctx, login, roles) => MemberClaims.SignInAsync(ctx, login, roles, MemberClaims.Stamp(membershipProvider.GetUser(login))),
                 config, throttle)
         {
         }

@@ -599,10 +599,24 @@ namespace Chalmers.ILL.Mail
         // never be handled. Left as it was, it stayed in the inbox and was retried at every poll; the
         // inbox is read oldest first, 50 at a time, so enough of them would hide every newer mail.
         // As ERROR it is forwarded for manual handling, which also takes it out of the inbox.
+        // Only a definite "not found" counts: GetOrderItem returns null on a read error too, and an
+        // order that can't be read just now (the network disk) must not be sent away. Then the mail
+        // keeps its type, and handling it fails the same way and leaves it for the next poll.
         private void SendToManualHandlingIfTheOrderIsMissing(MailQueueModel item)
         {
-            if (_orderItemManager.GetOrderItem(item.OrderItemNodeId) != null)
+            try
+            {
+                _orderItemManager.GetLogItems(item.OrderItemNodeId);
                 return;
+            }
+            catch (OrderItemNotFoundException)
+            {
+            }
+            catch (Exception e)
+            {
+                _log.Warn("Kunde inte läsa order " + item.OrderId + " just nu; mailet ligger kvar till nästa hämtning.", e);
+                return;
+            }
             item.Type = MailQueueType.ERROR;
             item.ParseErrorMessage = "Mailet hänvisar till order " + item.OrderId + ", som inte finns i Chillin, och har skickats vidare för manuell hantering.";
         }
@@ -612,7 +626,8 @@ namespace Chalmers.ILL.Mail
             if (mailModel.OrderItemNodeId < 100000)
             {
                 var order = _orderItemManager.GetOrderItem(mailModel.OrderId);
-                mailModel.OrderItemNodeId = order.NodeId;
+                if (order != null)
+                    mailModel.OrderItemNodeId = order.NodeId;
             }
         }
     }

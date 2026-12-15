@@ -41,6 +41,7 @@ namespace Chalmers.ILL.Members
                 {
                     Login = login,
                     PasswordHash = _hasher.HashPassword(null, password),
+                    SecurityStamp = MemberClaims.NewStamp(),
                     Roles = roles ?? new List<string>()
                 });
             });
@@ -55,6 +56,7 @@ namespace Chalmers.ILL.Members
             {
                 var account = FindOrThrow(accounts, login);
                 account.PasswordHash = _hasher.HashPassword(account, newPassword);
+                account.SecurityStamp = MemberClaims.NewStamp();
             });
         }
 

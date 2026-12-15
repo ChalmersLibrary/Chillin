@@ -81,6 +81,7 @@ namespace Chalmers.ILL.Members
                     return;
 
                 account.PasswordHash = _hasher.HashPassword(account, newPassword);
+                account.SecurityStamp = MemberClaims.NewStamp();
                 changed = true;
             });
             return changed;
