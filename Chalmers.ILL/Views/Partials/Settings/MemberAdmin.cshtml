@@ -57,6 +57,9 @@
                 alert(json.Message);
                 unlockScreen();
             } else {
+                // The list is reloaded with the change; the lock is released first, since the
+                // reload replaces this script and nothing would release it afterwards.
+                unlockScreen();
                 $("#member-settings-link").click();
             }
         }).fail(function (jqxhr, textStatus, error) {
@@ -106,6 +109,9 @@
                 alert(json.Message);
                 unlockScreen();
             } else {
+                // The list is reloaded with the change; the lock is released first, since the
+                // reload replaces this script and nothing would release it afterwards.
+                unlockScreen();
                 $("#member-settings-link").click();
             }
         }).fail(function (jqxhr, textStatus, error) {
