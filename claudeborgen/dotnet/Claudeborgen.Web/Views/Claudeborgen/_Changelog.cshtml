@@ -1,26 +1,27 @@
 @inject ClaudeborgenService ClaudeService
 @* The changelog (DESIGN.md, "Changelog"): the deployed changelog file plus conversations marked
-   done whose entry isn't in it yet, newest first. Rendered by the host where its changelog lives. *@
+   done whose entry isn't in it yet, one entry per day, newest first. Rendered by the host where its
+   changelog lives. *@
 @{
-    var entries = ClaudeService.ChangelogView();
+    var days = ClaudeService.ChangelogView();
 }
 <ul class="list-group" data-testid="changelog">
-    @foreach (var entry in entries)
+    @foreach (var day in days)
     {
-        <li class="list-group-item" data-testid="@(entry.ConversationId != null ? "claude-changelog-entry" : "changelog-entry")">
-            <h4>
-                @entry.Date@(string.IsNullOrEmpty(entry.Version) ? "" : " - " + entry.Version)
-                @if (entry.Pending)
-                {
-                    <small class="text-muted" title="@(entry.Fake ? "Snabbtestservern: klart-markeringen committas aldrig här." : "Klar, men ännu inte driftsatt här.")">
-                        @(entry.Fake ? "(fejk)" : "(på väg)")
-                    </small>
-                }
-            </h4>
+        <li class="list-group-item" data-testid="changelog-day">
+            <h4>@day.Date@(string.IsNullOrEmpty(day.Version) ? "" : " - " + day.Version)</h4>
             <ul>
-                @foreach (var item in entry.Items)
+                @foreach (var line in day.Lines)
                 {
-                    <li>@item</li>
+                    <li data-testid="@(line.ConversationId != null ? "claude-changelog-entry" : "changelog-entry")">
+                        @line.Text
+                        @if (line.Pending)
+                        {
+                            <small class="text-muted" title="@(line.Fake ? "Snabbtestservern: klart-markeringen committas aldrig här." : "Klar, men ännu inte driftsatt här.")">
+                                @(line.Fake ? "(fejk)" : "(på väg)")
+                            </small>
+                        }
+                    </li>
                 }
             </ul>
         </li>

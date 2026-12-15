@@ -67,7 +67,12 @@
                         <button type="submit" class="btn btn-success">Avsluta arbete och markera som färdigt</button>
                     </span>
                 </div>
-                <p class="help-block">Claude föreslår texten och förbättrar den efter varje varv, tills du ändrar den själv. Töm rutan så föreslår Claude igen.</p>
+                <div class="checkbox" style="margin-bottom: 0;">
+                    @* Unticked, only the hidden field is sent: false. Ticked, "true" comes first and wins. *@
+                    <label><input type="checkbox" name="inChangelog" value="true" checked data-testid="claude-in-changelog"> Med i changelogen</label>
+                    <input type="hidden" name="inChangelog" value="false">
+                </div>
+                <p class="help-block">Claude föreslår texten och förbättrar den efter varje varv, tills du ändrar den själv. Töm rutan så föreslår Claude igen. Bocka ur "Med i changelogen" för ändringar som inte är något för användarna, till exempel intern städning.</p>
             </form>
             }
         </div>

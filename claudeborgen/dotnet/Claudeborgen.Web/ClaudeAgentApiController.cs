@@ -215,6 +215,7 @@ namespace Claudeborgen
                 conversationId = c.Id,
                 date = (c.DoneAt ?? c.CreatedAt).ToString("yyyy-MM-dd"),
                 text = c.ChangelogText ?? c.Title,
+                hidden = c.LeaveOutOfChangelog,
             }));
 
         // Cancelled work whose commits the runner should revert (PROTOCOL.md).

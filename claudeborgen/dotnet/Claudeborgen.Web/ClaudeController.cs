@@ -210,14 +210,15 @@ namespace Claudeborgen
 
         [HttpPost("Done/{id:int}")]
         [ValidateAntiForgeryToken]
-        public IActionResult Done(int id, string changelogText)
+        // inChangelog: the box at "klar" (checked unless the owner unticks it).
+        public IActionResult Done(int id, string changelogText, bool inChangelog = true)
         {
             if (IsOff) return NotFound();
             if (!Access.CanStartAndClose) return Forbid();
 
             return Attempt(() =>
             {
-                _service.MarkDone(id, Author, changelogText);
+                _service.MarkDone(id, Author, changelogText, leaveOutOfChangelog: !inChangelog);
                 // The conversation is removed once its changelog entry is committed - back to
                 // where the changelog is.
                 return Redirect("/");

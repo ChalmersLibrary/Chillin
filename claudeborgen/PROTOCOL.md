@@ -153,8 +153,11 @@ gren till en commit på `test`, med posten överst i projektets changelog-fil, b
 pushar om allt är grönt, och rapporterar sedan med anropet nedan. Går det inte rapporterar den med
 `finish-failed`.
 ```json
-[ { "conversationId": 12, "date": "2026-10-21", "text": "Exportknapp på beställningslistan" } ]
+[ { "conversationId": 12, "date": "2026-10-21", "text": "Exportknapp på beställningslistan", "hidden": false } ]
 ```
+`hidden: true` betyder att objektspecialisten har valt bort changelogen. Posten skrivs ändå, med
+`"hidden": true`, eftersom det är den som visar att arbetet är infört och håller numret upptaget.
+Appen visar den inte.
 
 ### `POST conversations/{id}/changelog` → `204`
 Changelog-posten är committad.

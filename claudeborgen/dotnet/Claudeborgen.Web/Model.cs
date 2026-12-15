@@ -132,6 +132,9 @@ namespace Claudeborgen
         public string ChangelogText { get; set; }
         public bool ChangelogTextByHuman { get; set; }
 
+        // Chosen at "klar": the work goes in like any other, but its changelog entry is hidden.
+        public bool LeaveOutOfChangelog { get; set; }
+
         // The commit that added this conversation's entry to the changelog file (the runner does it
         // after "klar"); null = not yet. A FakeClaude.FakeCommitPrefix value means a fake did it.
         public string ChangelogCommit { get; set; }
@@ -171,6 +174,7 @@ namespace Claudeborgen
         public string ChangelogDate { get; set; }
         public string ChangelogText { get; set; }
         public string ChangelogCommit { get; set; }
+        public bool LeaveOutOfChangelog { get; set; }
 
         public List<string> SessionIds { get; set; } = new List<string>();
         public bool SessionsCleaned { get; set; }

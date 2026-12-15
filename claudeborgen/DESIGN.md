@@ -192,14 +192,17 @@ Därför finns en lösare väg in: en **chattruta på startsidan**, "Bolla en id
 - `changelogFile` i `claudeborgen.json` pekar ut filen i repot. Värden pekar ut samma fil där appen
   är driftsatt (`ClaudeborgenSettings.ChangelogPath`).
 - **Handskrivna poster** läggs direkt i filen. Visningen sorterar efter datum, så det spelar ingen
-  roll var i filen de hamnar.
+  roll var i filen de hamnar. Alla poster med samma datum visas som en post (2026-12-15).
 - **Texten** föreslås av Claude, som avslutar varje arbetsvarv med en rad `CHANGELOG: …` om hela
   arbetet så här långt. Runnern tar bort raden ur svaret och skickar den som `changelogText`, och
   förslaget står i rutan vid "Avsluta arbete och markera som färdigt" och uppdateras live. Ändrar
   objektspecialisten texten sparas den direkt som hens egen, och då låter Claudes förslag den vara.
   En tömd ruta lämnar texten till Claude igen.
 - **Klar** ("Avsluta arbete och markera som färdigt"): samtalet väntar på en changelog-commit. Runnern lägger in posten överst i filen,
-  committar `Changelog: #<id> <text>` till grenen och rapporterar commiten. Ingen Claude och inget
+  committar `Changelog: #<id> <text>` till grenen och rapporterar commiten. Rutan **"Med i
+  changelogen"** är ikryssad från början. Bockas den ur skrivs posten ändå, med `"hidden": true`,
+  eftersom det är den som visar att arbetet är infört och håller numret upptaget, men den visas inte
+  (2026-12-15). Ingen Claude och inget
   bygge, eftersom det bara är data som appen läser. Ett misslyckande loggas och görs om vid nästa
   förfrågan.
 - **Startsidan** visar filens poster och dessutom klara samtal som ännu inte finns i den driftsatta

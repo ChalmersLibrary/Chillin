@@ -608,9 +608,27 @@ namespace Claudeborgen.Tests
             Assert.AreEqual(id, cleanup.ConversationId);
             CollectionAssert.AreEqual(new[] { "session-1" }, cleanup.SessionIds);
 
-            var entry = _service.ChangelogView().Single();
-            Assert.AreEqual("Exportknapp", entry.Items.Single());
+            var entry = _service.ChangelogView().Single().Lines.Single();
+            Assert.AreEqual("Exportknapp", entry.Text);
             Assert.IsTrue(entry.Pending, "Committed but not yet in the deployed file: shown as on its way.");
+        }
+
+        // The owner may leave a change out of the changelog (internal work, small fixes). It still
+        // gets an entry in the file, marked hidden: that is what tells the runner it's already in,
+        // and keeps its number from being used again.
+        [TestMethod]
+        public void LeftOutOfTheChangelog_IsCommittedHidden_AndNeverShown()
+        {
+            var id = StartAndDeliver();
+
+            _service.MarkDone(id, "agneta", "Intern städning", leaveOutOfChangelog: true);
+
+            Assert.IsTrue(_service.PendingChangelog().Single().LeaveOutOfChangelog);
+            Assert.AreEqual(0, _service.ChangelogView().Count, "not shown while on its way");
+
+            _service.MarkChangelogCommitted(id, "c0ffee");
+
+            Assert.AreEqual(0, _service.ChangelogView().Count, "not shown once committed either");
         }
 
         [TestMethod]
@@ -625,7 +643,7 @@ namespace Claudeborgen.Tests
             Directory.CreateDirectory(_dataDirectory);
             File.WriteAllText(changelog, $"[{{\"date\":\"2026-10-19\",\"items\":[\"Exportknapp\"],\"conversationId\":{id}}}]");
             Assert.AreEqual(1, _service.ChangelogView().Count, "From the file now, not twice.");
-            Assert.IsFalse(_service.ChangelogView().Single().Pending);
+            Assert.IsFalse(_service.ChangelogView().Single().Lines.Single().Pending);
             Assert.AreEqual(1, _service.PendingSessionCleanup().Count, "Kept until the runner has deleted the sessions.");
 
             _service.MarkSessionsCleaned(id);
@@ -665,7 +683,7 @@ namespace Claudeborgen.Tests
             Assert.IsNull(_service.Get(1));
             Assert.IsNull(_service.Get(2));
             Assert.IsNotNull(_service.Get(3), "Not committed yet - still needed.");
-            Assert.AreEqual(2, view.Count(e => e.ConversationId != null));
+            Assert.AreEqual(2, view.SelectMany(d => d.Lines).Count(l => l.ConversationId != null));
             Assert.IsFalse(File.ReadAllText(Path.Combine(_dataDirectory, "removed.json")).Contains("hemligt"));
         }
 

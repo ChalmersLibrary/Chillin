@@ -118,6 +118,20 @@ test.describe("claude", () => {
     await expect(page.getByTestId("claude-changelog-entry").filter({ hasText: "Exportknapp på beställningslistan" })).toHaveCount(1);
   });
 
+  test("CLAUDE-006: work left out of the changelog is done, but not shown there", async ({ page, guard }) => {
+    guard.allow(/409 POST \/Claude\/ChangelogText\//);
+    await startConversation(page, "Intern städning", "Städa upp lite internt.");
+    await expect(page.getByTestId("claude-rounds")).toContainText("Gröna tester", { timeout: 60_000 });
+
+    await page.locator("#claude-changelog").fill("Intern städning som ingen ska se");
+    await page.getByTestId("claude-in-changelog").uncheck();
+    await Promise.all([page.waitForEvent("load"), page.getByTestId("claude-done-form").locator("button[type=submit]").click()]);
+
+    await page.goto("/");
+    await expect(page.getByTestId("changelog")).toBeVisible();
+    await expect(page.getByTestId("changelog")).not.toContainText("Intern städning som ingen ska se");
+  });
+
   test("CLAUDE-003: Claude asks instead of guessing, and the owner's own changelog text survives the next round", async ({ page }) => {
     await startConversation(page, "Knapp", "Lägg till en knapp [fråga]");
     await expect(page.getByTestId("claude-question")).toBeVisible(ROUND);

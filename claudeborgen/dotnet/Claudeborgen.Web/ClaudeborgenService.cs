@@ -190,7 +190,7 @@ namespace Claudeborgen
             Changed(id);
         }
 
-        public void MarkDone(int id, string author, string changelogText)
+        public void MarkDone(int id, string author, string changelogText, bool leaveOutOfChangelog = false)
         {
             lock (_lock)
             {
@@ -209,9 +209,10 @@ namespace Claudeborgen
                 conversation.DoneAt = now;
                 conversation.DoneBy = author;
                 conversation.ChangelogText = string.IsNullOrWhiteSpace(changelogText) ? conversation.Title : changelogText.Trim();
+                conversation.LeaveOutOfChangelog = leaveOutOfChangelog;
                 conversation.NeedsIt = false;
                 conversation.NeedsItReason = null;
-                conversation.Messages.Add(new ConversationMessage { AuthorKind = MessageAuthorKind.System, Author = author, Body = "Markerat som klart.", At = now });
+                conversation.Messages.Add(new ConversationMessage { AuthorKind = MessageAuthorKind.System, Author = author, Body = leaveOutOfChangelog ? "Markerat som klart, utan post i changelogen." : "Markerat som klart.", At = now });
                 _store.Save(conversation);
             }
 
@@ -429,7 +430,7 @@ namespace Claudeborgen
         // committed) and removed (entry committed, conversation deleted, maybe not deployed here).
         // A removed conversation's record is dropped once the deployed file has its entry and the
         // runner has deleted its sessions - from then on the file alone carries it.
-        public List<ChangelogEntry> ChangelogView()
+        public List<ChangelogDay> ChangelogView()
         {
             var file = ChangelogFile.Load(_settings.ChangelogPath);
             var inFile = new HashSet<int>(file.Where(e => e.ConversationId != null).Select(e => e.ConversationId.Value));
@@ -450,6 +451,7 @@ namespace Claudeborgen
                     DoneAt = DateTime.TryParse(r.ChangelogDate, out var date) ? date : r.RemovedAt,
                     ChangelogText = r.ChangelogText,
                     ChangelogCommit = r.ChangelogCommit,
+                    LeaveOutOfChangelog = r.LeaveOutOfChangelog,
                 });
 
                 // No links: done work is finished, and its conversation is removed as soon as the
@@ -627,6 +629,7 @@ namespace Claudeborgen
                 ChangelogDate = cancelled ? null : (conversation.DoneAt ?? _now()).ToString("yyyy-MM-dd"),
                 ChangelogText = cancelled ? null : conversation.ChangelogText ?? conversation.Title,
                 ChangelogCommit = conversation.ChangelogCommit,
+                LeaveOutOfChangelog = conversation.LeaveOutOfChangelog,
                 SessionIds = sessionIds,
                 // Nothing for the runner to delete if Claude never ran.
                 SessionsCleaned = sessionIds.Count == 0,

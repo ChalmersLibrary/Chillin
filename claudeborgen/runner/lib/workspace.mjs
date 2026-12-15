@@ -7,7 +7,9 @@ import { run, runShell, tail } from "./exec.mjs";
 
 // The project's changelog file (DESIGN.md, "Changelog"): a JSON array, newest first. Adds the
 // entry for a done conversation at the top, unless it's already there. Returns whether it changed.
-export function addChangelogEntry(file, { conversationId, date, text }, { readFile = fs.readFileSync, writeFile = fs.writeFileSync } = {}) {
+// hidden: the owner left the work out of the changelog; the entry is written all the same, since it
+// is what marks the work as in, but the app doesn't show it.
+export function addChangelogEntry(file, { conversationId, date, text, hidden = false }, { readFile = fs.readFileSync, writeFile = fs.writeFileSync } = {}) {
   let entries = [];
   try {
     entries = JSON.parse(readFile(file, "utf8"));
@@ -17,7 +19,7 @@ export function addChangelogEntry(file, { conversationId, date, text }, { readFi
   if (!Array.isArray(entries)) throw new Error(`Changelogen ${file} är inte en JSON-lista.`);
   if (entries.some((e) => e.conversationId === conversationId)) return false;
 
-  entries.unshift({ date, items: [text], conversationId });
+  entries.unshift(hidden ? { date, items: [text], conversationId, hidden: true } : { date, items: [text], conversationId });
   writeFile(file, JSON.stringify(entries, null, 2) + "\n");
   return true;
 }
@@ -204,7 +206,7 @@ export function createWorkspace({ cwd, branch, workBranchPrefix = "claudeborgen/
     // together with its changelog entry - but only with a green build and green tests. A conflict or
     // anything red throws RoundFailure and leaves `branch` untouched. Safe to repeat: work already
     // in returns `branch`'s commit. A conversation that never pushed anything gets just its entry.
-    async finishWork({ conversationId, date, text }) {
+    async finishWork({ conversationId, date, text, hidden }) {
       if (!changelogFile) throw new RoundFailure("claudeborgen.json saknar changelogFile.");
       await onCleanBranch();
       const name = workBranch(conversationId);
@@ -218,7 +220,7 @@ export function createWorkspace({ cwd, branch, workBranchPrefix = "claudeborgen/
           throw new RoundFailure(`Arbetet på ${name} krockar med det som tillkommit på ${branch}, och git kunde inte slå ihop dem. Inget har förts in:\n${tail(merge.output, 1500)}`);
         }
       }
-      addChangelogEntry(path.join(cwd, changelogFile), { conversationId, date, text }, files);
+      addChangelogEntry(path.join(cwd, changelogFile), { conversationId, date, text, hidden }, files);
 
       if (!(await this.hasChanges())) {
         // Already in (a repeat after the report to the app failed): just tidy up.
