@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-15",
+    "items": [
+      "Statistik-länken i menyn leder till inbyggda sidan"
+    ],
+    "conversationId": 10,
+    "hidden": true
+  },
+  {
     "date": "2026-12-10",
     "items": [
       "Långa idéchattar på startsidan scrollar i en egen ruta, så att senaste svaret och skrivrutan alltid syns"

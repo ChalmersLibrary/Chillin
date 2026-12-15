@@ -368,7 +368,9 @@ inte får bero på modellen:
    - *valfritt*, bara meningsfullt med API-nyckel: `maxBudgetUsdPerDay` per UTC-dygn och
      `maxBudgetUsdPerRound` per varv. Båda är avstängda som standard.
 
-   Räknarna sparas i `guardsFile` (standard `~/.claudeborgen/guards.json`) och överlever en omstart.
+   Räknarna sparas i `guardsFile` (standard `~/.claude/claudeborgen/guards.json`) och överlever en omstart.
+   Inte under `~/.claudeborgen`: den katalogen monteras skrivskyddad i devcontainern, medan `~/.claude`
+   är en egen volym som också överlever att containern byggs om.
    Idé- och uppgiftsloopen räknar varv var för sig men delar dagens budget.
 5. Byter till samtalets gren (ny från `test`, eller den befintliga med `test` ihopslaget). En
    arbetskatalog som inte är ren rörs inte, och varvet kraschar i stället.

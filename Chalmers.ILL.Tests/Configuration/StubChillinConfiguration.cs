@@ -51,7 +51,6 @@ namespace Chalmers.ILL.Tests.Configuration
 
         public string OrderListPageUrl { get; set; }
         public string StatusEditingAtMailSendInfo { get; set; }
-        public string StatisticsUrl { get; set; }
         public bool ShowManualMailFetchingTools { get; set; }
         public string ManualAnonymizationImplementationDate { get; set; }
     }
