@@ -1,3 +1,4 @@
+import { tokenHeader } from "../support/token";
 import * as fs from "fs";
 import * as path from "path";
 import { expect, test } from "../fixtures";
@@ -182,7 +183,7 @@ test.describe("mail, the automatic sending", () => {
     expect((await received).ok()).toBeTruthy();
 
     // The QR scan at the desk is what puts it on loan.
-    const loaned = await page.request.post(`/BookCirculationSurface/Loaned?nodeId=${nodeId}`);
+    const loaned = await page.request.post(`/BookCirculationSurface/Loaned?nodeId=${nodeId}`, { headers: await tokenHeader(page) });
     expect((await loaned.json()).Success).toBeTruthy();
     return nodeId;
   }

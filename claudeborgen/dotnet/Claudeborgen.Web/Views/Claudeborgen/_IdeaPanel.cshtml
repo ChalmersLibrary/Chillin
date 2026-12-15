@@ -17,7 +17,8 @@
         <strong>Bolla en idé med Claude</strong>
         @if (idea != null)
         {
-            <a class="pull-right" href="/?idea=ny#claude-idea">Ny idé</a>
+            @* Not a clear: the idea stays under "Idéer" (DESIGN.md, "Idéer"). *@
+            <a class="pull-right" href="/?idea=ny#claude-idea" data-testid="claude-new-idea">Spara idé och börja på ny</a>
         }
     </div>
     <div class="panel-body">

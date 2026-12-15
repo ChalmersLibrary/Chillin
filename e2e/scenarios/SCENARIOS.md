@@ -133,6 +133,7 @@ allt som gäller så länge appen körs på en enda instans, men inte mer än s�
 | SMOKE-004 | Anonym besökare skickas till inloggningen från en skyddad sida | `tests/smoke.spec.ts` |
 | SMOKE-005 | Utloggning avslutar sessionen och stänger orderlistan | `tests/smoke.spec.ts` |
 | SMOKE-006 | Alla sidor i menyn renderar (vakten fångar 404 bakom dem) | `tests/smoke.spec.ts` |
+| SMOKE-007 | Feedbackknappen öppnar ett formulär att skriva i (regression: Bootstrap 3.4 sanerade bort det) | `tests/smoke.spec.ts` |
 | LIST-001 | Fritextsökning på låntagarnamn ger bara matchande ordrar | `tests/list.spec.ts` |
 | LIST-002 | Fältsökning på status ger bara den statusen | `tests/list.spec.ts` |
 | LIST-003 | Statusfiltret visar rätt rader och badgen stämmer | `tests/list.spec.ts` |

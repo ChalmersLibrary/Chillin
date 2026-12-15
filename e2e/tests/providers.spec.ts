@@ -40,6 +40,13 @@ test.describe("providers", () => {
     await page.getByRole("button", { name: "Genomför ny beställning" }).click();
     expect((await saved).ok()).toBeTruthy();
 
+    // The ordered order still opens. The information field was left empty, which once stored
+    // null and made the order view throw.
+    const ordered = await list.find(first); // Beställd now, outside the list's default statuses
+    await ordered.open();
+    await expect(page.locator(".order-item-var-row", { hasText: "Lev. - Namn" })).toContainText(providerName);
+    await ordered.close();
+
     // On another order it is now one of the choices.
     await list.goto();
     const other = list.row(second);

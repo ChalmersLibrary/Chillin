@@ -97,9 +97,9 @@ namespace Claudeborgen.Tests
             Assert.AreEqual(0, _service.PendingChangelog().Count);
             Assert.IsNull(_service.Get(id), "Removed like on a real server.");
             Assert.AreEqual(0, _service.PendingSessionCleanup().Count, "Fake sessions exist nowhere - nothing left to clean.");
-            var entry = _service.ChangelogView().Single();
+            var entry = _service.ChangelogView().Single().Lines.Single();
             Assert.IsTrue(entry.Fake);
-            Assert.AreEqual("Något", entry.Items.Single());
+            Assert.AreEqual("Något", entry.Text);
         }
 
         [TestMethod]

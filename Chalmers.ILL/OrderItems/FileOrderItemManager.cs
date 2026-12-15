@@ -535,6 +535,7 @@ namespace Chalmers.ILL.OrderItems
 
         public void SetProviderInformation(int nodeId, string providerInformation, string eventId, bool doReindex = true, bool doSignal = true)
         {
+            providerInformation ??= ""; // an empty form field binds as null; the order keeps ""
             Mutate(nodeId, "set provider information", orderItem =>
             {
                 if (orderItem.ProviderInformation != providerInformation)
@@ -547,6 +548,7 @@ namespace Chalmers.ILL.OrderItems
 
         public void SetProviderName(int nodeId, string providerName, string eventId, bool doReindex = true, bool doSignal = true)
         {
+            providerName ??= "";
             Mutate(nodeId, "set provider name", orderItem =>
             {
                 if (orderItem.ProviderName != providerName)
@@ -567,6 +569,7 @@ namespace Chalmers.ILL.OrderItems
 
         public void SetProviderOrderId(int nodeId, string providerOrderId, string eventId, bool doReindex = true, bool doSignal = true)
         {
+            providerOrderId ??= "";
             Mutate(nodeId, "set provider order ID", orderItem =>
             {
                 if (orderItem.ProviderOrderId != providerOrderId)

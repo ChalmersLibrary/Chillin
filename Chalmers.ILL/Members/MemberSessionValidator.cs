@@ -38,32 +38,40 @@ namespace Chalmers.ILL.Members
             _now = now ?? (() => DateTime.UtcNow);
         }
 
-        public async Task ValidateAsync(CookieValidatePrincipalContext context)
+        public Task ValidateAsync(CookieValidatePrincipalContext context)
         {
             var principal = context.Principal;
             var login = principal?.Identity?.Name;
             if (string.IsNullOrEmpty(login))
-                return;
+                return Task.CompletedTask;
 
             var result = Check(principal);
+            // Rejected, not signed out: a sign-out would send a cookie-deleting header, and after a
+            // password change that header, from a request still in flight with the old cookie, can
+            // reach the browser after the renewed cookie and log the user out. A rejected cookie
+            // counts as not logged in on every request anyway, until a login replaces it.
             if (result.Reject)
             {
                 context.RejectPrincipal();
-                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }
             else if (result.Replacement != null)
             {
                 context.ReplacePrincipal(result.Replacement);
                 context.ShouldRenew = true;
             }
+            return Task.CompletedTask;
         }
 
-        /// <summary>Reject: the account is gone. Replacement: the same login with the account's current roles.</summary>
+        /// <summary>Reject: the account is gone, or its password has changed since this cookie was
+        /// made (the stamp differs - see MemberClaims). Replacement: the same login with the
+        /// account's current roles.</summary>
         public (bool Reject, ClaimsPrincipal Replacement) Check(ClaimsPrincipal principal)
         {
             var login = principal.Identity.Name;
             var account = Accounts().FirstOrDefault(a => string.Equals(a.Login, login, StringComparison.OrdinalIgnoreCase));
             if (account == null)
+                return (true, null);
+            if (principal.FindFirst(MemberClaims.StampType)?.Value != MemberClaims.Stamp(account))
                 return (true, null);
 
             var current = new HashSet<string>(account.Roles ?? new List<string>(), StringComparer.OrdinalIgnoreCase);

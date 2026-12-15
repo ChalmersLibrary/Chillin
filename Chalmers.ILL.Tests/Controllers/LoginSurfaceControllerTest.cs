@@ -78,11 +78,11 @@ namespace Chalmers.ILL.Tests.Controllers
             var throttle = new Chalmers.ILL.Members.LoginThrottle();
             var controller = NewController((u, p) => { tried++; return p == "correct"; }, u => Array.Empty<string>(), (ctx, login, roles) => Task.CompletedTask, throttle);
 
-            for (var i = 0; i < Chalmers.ILL.Members.LoginThrottle.MaxPerLogin; i++)
+            for (var i = 0; i < Chalmers.ILL.Members.LoginThrottle.MaxPerLoginAndAddress; i++)
                 await controller.HandleLogin(new Models.LoginModel { Login = "alice", Password = "wrong" });
             var result = await controller.HandleLogin(new Models.LoginModel { Login = "alice", Password = "correct" }) as RedirectResult;
 
-            Assert.AreEqual(Chalmers.ILL.Members.LoginThrottle.MaxPerLogin, tried);
+            Assert.AreEqual(Chalmers.ILL.Members.LoginThrottle.MaxPerLoginAndAddress, tried);
             Assert.AreEqual("/ChalmersILLLoginPage?error=too-many-attempts", result.Url);
         }
 

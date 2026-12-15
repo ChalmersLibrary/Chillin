@@ -58,6 +58,7 @@ namespace Chalmers.ILL.Migration
                 order.LogItemsList ??= new List<LogItem>();
                 order.AttachmentList ??= new List<OrderAttachment>();
                 order.SierraInfo ??= new SierraModel();
+                ReleaseLock(order);
 
                 _writer.WriteOrder(order);
                 writtenNodeIds.Add(order.NodeId);
@@ -158,8 +159,20 @@ namespace Chalmers.ILL.Migration
         // Log items/attachments/addresses have no guaranteed stable order between two independent
         // queries against the same tables - sort by a stable key before comparing so harmless
         // ordering differences don't get reported as mismatches.
+        // A lock held in the old system can never be released in the new one: EditedBy is an
+        // Umbraco member id, and members are now identified by MemberInfoManager.StableMemberId,
+        // so no one would ever match it, and the order would refuse every change until someone
+        // took the lock over. Nobody is editing across the cutover, so every order starts unlocked.
+        public static void ReleaseLock(OrderItemModel order)
+        {
+            order.EditedBy = "";
+            order.EditedByMemberName = "";
+            order.EditedByCurrentMember = false;
+        }
+
         private static OrderItemModel Normalize(OrderItemModel order)
         {
+            ReleaseLock(order); // the source still has the old lock; the file deliberately doesn't
             order.LogItemsList = (order.LogItemsList ?? new List<LogItem>())
                 .OrderBy(x => x.Id).ToList();
             order.AttachmentList = (order.AttachmentList ?? new List<OrderAttachment>())

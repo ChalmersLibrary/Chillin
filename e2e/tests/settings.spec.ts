@@ -109,6 +109,9 @@ test.describe("settings, accounts", () => {
     await page.getByTestId("new-member-roles").fill("Desk, Administrator");
     await page.getByTestId("create-member").click();
     expect((await created).ok()).toBeTruthy();
+    // The list is reloaded with the new account, and the page can be used again.
+    await expect(page.locator('#member-admin-table tr[data-login="e2e-nykomling"]')).toBeVisible();
+    await expect(page.locator("#lockscreen")).toBeHidden();
 
     await page.goto("/ChalmersILLLogoutPage", { waitUntil: "load" });
     const login = new LoginPage(page);
@@ -131,6 +134,8 @@ test.describe("settings, accounts", () => {
     const deleted = page.waitForResponse((r) => r.url().includes("/MemberAdminSurface/DeleteMember"));
     await row.getByTestId("delete-member").click();
     expect((await deleted).ok()).toBeTruthy();
+    await expect(row).toHaveCount(0);
+    await expect(page.locator("#lockscreen")).toBeHidden();
 
     await page.goto("/ChalmersILLLogoutPage", { waitUntil: "load" });
     const login = new LoginPage(page);

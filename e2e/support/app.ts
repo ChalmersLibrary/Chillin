@@ -68,7 +68,9 @@ async function startAppOnPort(label: string, port: number, existingDataPath?: st
   // http://localhost:5000/ (Development's BaseUrl), the wrong port.
   const baseUrl = `http://localhost:${port}`;
   const dataPath = existingDataPath ?? fs.mkdtempSync(path.join(os.tmpdir(), `chillin-e2e-${label}-`));
-  writeMembersFile(dataPath);
+  // A restart keeps the members it had: a rewritten file has new password hashes (new salt), which
+  // ends every session (MemberSessionValidator's password stamp), as a real password change would.
+  if (!existingDataPath) writeMembersFile(dataPath);
 
   const logFile = path.join(dataPath, "app.log");
   const log = fs.openSync(logFile, "a");

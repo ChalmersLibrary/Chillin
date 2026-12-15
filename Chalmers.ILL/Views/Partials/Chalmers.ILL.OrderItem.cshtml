@@ -324,8 +324,9 @@
     </div>
     <div>
         @{
+            // Orders saved before 2026-12-14 can hold null here (an empty form field), not "".
             var notEmpty = !String.IsNullOrEmpty(Model.OrderItem.ProviderInformation);
-            var moreThanOneRow = Model.OrderItem.ProviderInformation.Contains("\n");
+            var moreThanOneRow = notEmpty && Model.OrderItem.ProviderInformation.Contains("\n");
             <span class="order-item-var-row">
                 <span class="label label-primary order-item-var-label">Lev. - Namn</span>
                 @Model.OrderItem.ProviderName@(notEmpty && !moreThanOneRow ? " (" + Model.OrderItem.ProviderInformation + ")" : "")

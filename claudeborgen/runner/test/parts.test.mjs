@@ -262,6 +262,14 @@ test("changelog: a done conversation's entry goes on top, once", () => {
   assert.equal(written.length, 2);
 });
 
+test("changelog: work left out of the changelog is written hidden", () => {
+  const fs = memoryFiles({ "/p/changelog.json": "[]" });
+
+  addChangelogEntry("/p/changelog.json", { conversationId: 13, date: "2026-10-21", text: "Intern städning", hidden: true }, fs);
+
+  assert.deepEqual(JSON.parse(fs.files["/p/changelog.json"])[0], { date: "2026-10-21", items: ["Intern städning"], conversationId: 13, hidden: true });
+});
+
 test("changelog: a missing file starts a new one; a broken one is an error, not overwritten", () => {
   const fs = memoryFiles({});
   addChangelogEntry("/p/changelog.json", { conversationId: 1, date: "2026-10-21", text: "X" }, fs);

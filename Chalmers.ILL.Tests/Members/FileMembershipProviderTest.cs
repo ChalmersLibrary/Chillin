@@ -80,6 +80,7 @@ namespace Chalmers.ILL.Tests.Members
             Assert.IsTrue(result);
             Assert.IsNotNull(capture.Saved);
             Assert.AreEqual(PasswordVerificationResult.Success, MemberPasswords.Hasher.VerifyHashedPassword(capture.Saved[0], capture.Saved[0].PasswordHash, "new-password"));
+            Assert.IsFalse(string.IsNullOrEmpty(capture.Saved[0].SecurityStamp), "a new password gets a new stamp, which ends the other sessions");
         }
 
         [TestMethod]
@@ -106,6 +107,7 @@ namespace Chalmers.ILL.Tests.Members
             var saved = capture.Saved[0];
             Assert.AreEqual(0x01, Convert.FromBase64String(saved.PasswordHash)[0], "IdentityV3 format marker");
             Assert.AreEqual(PasswordVerificationResult.Success, MemberPasswords.Hasher.VerifyHashedPassword(saved, saved.PasswordHash, "correct-horse"));
+            Assert.IsNull(saved.SecurityStamp, "the same password in a new format keeps the sessions");
         }
 
         [TestMethod]

@@ -23,11 +23,54 @@ namespace Chalmers.ILL.Tests.Members
             _validator = new MemberSessionValidator(() => { _loads++; return _accounts.ToList(); }, () => _version, () => _now);
         }
 
-        private static ClaimsPrincipal Login(string login, params string[] roles)
+        // A cookie as LoginSurfaceController makes it, with the account's stamp as it is now.
+        private ClaimsPrincipal Login(string login, params string[] roles) =>
+            MemberClaims.Principal(login, roles, MemberClaims.Stamp(_accounts.FirstOrDefault(x => string.Equals(x.Login, login, StringComparison.OrdinalIgnoreCase))));
+
+        [TestMethod]
+        public void ChangedPassword_EndsTheSessionsMadeWithTheOldOne()
         {
-            var claims = new List<Claim> { new Claim(ClaimTypes.Name, login) };
-            claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
-            return new ClaimsPrincipal(new ClaimsIdentity(claims, "Cookies"));
+            _accounts[0].SecurityStamp = "gammal";
+            var cookie = Login("anna", "Administrator");
+            Assert.IsFalse(_validator.Check(cookie).Reject);
+
+            _accounts[0].SecurityStamp = MemberClaims.NewStamp();
+            _version++;
+
+            Assert.IsTrue(_validator.Check(cookie).Reject);
+            Assert.IsFalse(_validator.Check(Login("anna", "Administrator")).Reject, "a login with the new password is fine");
+        }
+
+        [TestMethod]
+        public void ARehashedPassword_KeepsTheSessions()
+        {
+            _accounts[0].PasswordHash = "hash-i-gammalt-format";
+            var cookie = Login("anna", "Administrator");
+
+            _accounts[0].PasswordHash = "samma-lösenord-i-nytt-format";
+            _version++;
+
+            Assert.IsFalse(_validator.Check(cookie).Reject);
+        }
+
+        [TestMethod]
+        public void ACookieWithoutAStamp_IsLoggedOut()
+        {
+            var old = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, "anna"), new Claim(ClaimTypes.Role, "Administrator") }, "Cookies"));
+
+            Assert.IsTrue(_validator.Check(old).Reject);
+        }
+
+        [TestMethod]
+        public void ChangedRoles_KeepThePasswordStamp()
+        {
+            _accounts[0].SecurityStamp = "stämpel";
+            _accounts[0].Roles = new List<string> { "Viewer" };
+            _version++;
+
+            var replacement = _validator.Check(Login("anna", "Administrator")).Replacement;
+
+            Assert.IsFalse(_validator.Check(replacement).Reject);
         }
 
         [TestMethod]
@@ -48,7 +91,7 @@ namespace Chalmers.ILL.Tests.Members
         [TestMethod]
         public void RemovedAccount_IsLoggedOut()
         {
-            Assert.IsTrue(_validator.Check(Login("bertil", "Administrator")).Reject);
+            Assert.IsTrue(_validator.Check(MemberClaims.Principal("bertil", new[] { "Administrator" }, "")).Reject);
         }
 
         [TestMethod]

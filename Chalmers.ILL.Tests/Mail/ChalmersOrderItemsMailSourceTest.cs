@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -57,6 +57,52 @@ namespace Chalmers.ILL.Tests.Mail
             Assert.AreEqual(0, second.Errors);
             Assert.IsFalse(File.Exists(Path.Combine(inbox, "ny-order.html")), "the mail should be archived now");
             Assert.AreEqual(1, searcher.AddedCalls.Count, "orders made in total");
+        }
+
+        // The inbox is read oldest first, 50 at a time. A reply to an order that doesn't exist could
+        // never be handled, so it stayed - and fifty of them would hide every newer mail for good.
+        [TestMethod]
+        public void AReplyToAnOrderThatDoesNotExist_GoesToManualHandling_AndLeavesTheInbox()
+        {
+            var (source, inbox, result) = PollAReplyTo999999(orderFile: null);
+
+            Assert.IsFalse(File.Exists(Path.Combine(inbox, "svar.html")), "the reply should have left the inbox");
+            Assert.IsTrue(result.Messages.Any(m => m.Contains("manuell@example.invalid")), string.Join(" | ", result.Messages));
+        }
+
+        // An order that can't be read just now (the network disk) is not an order that doesn't
+        // exist: the reply stays in the inbox and is tried again at the next poll.
+        [TestMethod]
+        public void AReplyToAnOrderThatCannotBeReadJustNow_StaysInTheInbox()
+        {
+            var (source, inbox, result) = PollAReplyTo999999(orderFile: "{ inte json");
+
+            Assert.IsTrue(File.Exists(Path.Combine(inbox, "svar.html")), "the reply should still be in the inbox");
+            Assert.IsFalse(result.Messages.Any(m => m.Contains("manuell@example.invalid")), string.Join(" | ", result.Messages));
+        }
+
+        private static (ChalmersOrderItemsMailSource, string, SourcePollingResult) PollAReplyTo999999(string orderFile)
+        {
+            var dataPath = Path.Combine(Path.GetTempPath(), "chillin-mailsource-test-" + Guid.NewGuid());
+            var config = new StubChillinConfiguration { DataPath = dataPath, ChalmersIllArchiveProcessedMails = true, ChalmersIllForwardingAddress = "manuell@example.invalid", BugFixersMailingList = "", MicrosoftGraphApiUserId = "chillin@example.invalid" };
+            var searcher = new FileOrderItemManagerTest.RecordingOrderItemSearcher();
+            var manager = new FileOrderItemManager(new ChillinOrderConfiguration(), searcher, config, new NodeIdGenerator(config), new OrderIdIndex(config));
+            manager.SetNotifier(new FileOrderItemManagerTest.RecordingNotifier());
+            var patrons = new FilePatronDataProvider();
+            var source = new ChalmersOrderItemsMailSource(new FileMailWebApi(config), manager, new FileOrderItemManagerTest.RecordingNotifier(),
+                new FileMediaItemManager(dataPath), patrons, patrons, searcher, config);
+
+            var inbox = Path.Combine(dataPath, "mail", "inbox");
+            Directory.CreateDirectory(inbox);
+            File.WriteAllText(Path.Combine(inbox, "svar.html"), "<p>Tack, jag hämtar boken i morgon.</p>");
+            File.WriteAllText(Path.Combine(inbox, "svar.meta.json"), "{ \"Subject\": \"Re: Din beställning #cthb-abcdefgh-999999\" }");
+            if (orderFile != null)
+            {
+                Directory.CreateDirectory(Path.Combine(dataPath, "orders", "999"));
+                File.WriteAllText(Path.Combine(dataPath, "orders", "999", "999999.json"), orderFile);
+            }
+
+            return (source, inbox, source.Poll());
         }
 
         [TestMethod]

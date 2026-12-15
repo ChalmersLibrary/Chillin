@@ -34,31 +34,53 @@ namespace Claudeborgen.Tests
 
             CollectionAssert.AreEqual(
                 new[] { "Handskriven, nyast", "Klar men inte driftsatt", "Från Claude", "Gammal" },
-                merged.Select(e => e.Items.Single()).ToList());
-            Assert.IsTrue(merged[1].Pending);
-            Assert.IsFalse(merged[1].Fake);
-            Assert.IsFalse(merged[2].Pending, "Already in the deployed file - shown once, from the file.");
+                merged.Select(e => e.Lines.Single().Text).ToList());
+            Assert.IsTrue(merged[1].Lines[0].Pending);
+            Assert.IsFalse(merged[1].Lines[0].Fake);
+            Assert.IsFalse(merged[2].Lines[0].Pending, "Already in the deployed file - shown once, from the file.");
         }
 
         [TestMethod]
-        public void Merge_SameDate_KeepsFileOrder()
+        public void Merge_SameDate_IsOneEntry_InFileOrder_WithTheNewsFirst()
         {
             var file = new List<ChangelogEntry>
             {
-                new ChangelogEntry { Date = "2026-10-21", Items = { "Först i filen" } },
-                new ChangelogEntry { Date = "2026-10-21", Items = { "Sedan" } },
+                new ChangelogEntry { Date = "2026-10-21", Items = { "Först i filen" }, ConversationId = 1 },
+                new ChangelogEntry { Date = "2026-10-21", Version = "v2.7.0", Items = { "Sedan", "Och en till" } },
+                new ChangelogEntry { Date = "2026-10-20", Items = { "Dagen före" } },
             };
 
-            var merged = ChangelogFile.Merge(file, Array.Empty<Conversation>(), fakeMode: false);
+            var merged = ChangelogFile.Merge(file, new[] { Done(2, "2026-10-21", "Klar men inte driftsatt", "abc") }, fakeMode: false);
 
-            CollectionAssert.AreEqual(new[] { "Först i filen", "Sedan" }, merged.Select(e => e.Items.Single()).ToList());
+            Assert.AreEqual(2, merged.Count);
+            Assert.AreEqual("2026-10-21", merged[0].Date);
+            Assert.AreEqual("v2.7.0", merged[0].Version);
+            CollectionAssert.AreEqual(new[] { "Klar men inte driftsatt", "Först i filen", "Sedan", "Och en till" }, merged[0].Lines.Select(l => l.Text).ToList());
+            CollectionAssert.AreEqual(new[] { true, false, false, false }, merged[0].Lines.Select(l => l.Pending).ToList());
+            CollectionAssert.AreEqual(new int?[] { 2, 1, null, null }, merged[0].Lines.Select(l => l.ConversationId).ToList());
+        }
+
+        [TestMethod]
+        public void Merge_WorkLeftOutOfTheChangelog_IsNotShown_FromTheFileOrOnItsWay()
+        {
+            var file = new List<ChangelogEntry>
+            {
+                new ChangelogEntry { Date = "2026-10-21", Items = { "Intern städning" }, ConversationId = 1, Hidden = true },
+                new ChangelogEntry { Date = "2026-10-21", Items = { "Synlig" } },
+            };
+            var leftOut = Done(2, "2026-10-22", "Också intern", "abc");
+            leftOut.LeaveOutOfChangelog = true;
+
+            var merged = ChangelogFile.Merge(file, new[] { Done(1, "2026-10-21", "Intern städning", "def"), leftOut }, fakeMode: false);
+
+            CollectionAssert.AreEqual(new[] { "Synlig" }, merged.SelectMany(d => d.Lines).Select(l => l.Text).ToList());
         }
 
         [TestMethod]
         public void Merge_InAFakeMode_PendingEntriesAreMarkedFake()
         {
             var merged = ChangelogFile.Merge(new List<ChangelogEntry>(), new[] { Done(1, "2026-10-21", "X", FakeClaude.FakeCommitPrefix + "-changelog") }, fakeMode: true);
-            Assert.IsTrue(merged.Single().Fake);
+            Assert.IsTrue(merged.Single().Lines.Single().Fake);
         }
 
         [TestMethod]

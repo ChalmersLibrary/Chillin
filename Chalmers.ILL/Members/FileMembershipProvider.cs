@@ -25,11 +25,18 @@ namespace Chalmers.ILL.Members
             _updateAccounts = updateAccounts;
         }
 
+        // Checked against when there is no such account, so that a login name that doesn't exist
+        // takes as long to refuse as a wrong password - the answer time doesn't tell which names exist.
+        private static readonly string _dummyHash = _hasher.HashPassword(new MemberAccount(), Guid.NewGuid().ToString());
+
         public bool ValidateUser(string username, string password)
         {
             var account = FindAccount(username);
             if (account == null || string.IsNullOrEmpty(account.PasswordHash))
+            {
+                _hasher.VerifyHashedPassword(new MemberAccount(), _dummyHash, password ?? "");
                 return false;
+            }
 
             var result = _hasher.VerifyHashedPassword(account, account.PasswordHash, password);
             if (result == PasswordVerificationResult.SuccessRehashNeeded)
@@ -74,6 +81,7 @@ namespace Chalmers.ILL.Members
                     return;
 
                 account.PasswordHash = _hasher.HashPassword(account, newPassword);
+                account.SecurityStamp = MemberClaims.NewStamp();
                 changed = true;
             });
             return changed;

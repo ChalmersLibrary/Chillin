@@ -182,10 +182,18 @@
             });
         }, 60 * 1000);
 
-        $("[data-toggle='popover']").popover({
+        $("[data-toggle='popover']").not("#send-feedback-button").popover({
             trigger: "click",
             placement: "bottom",
             html: true
+        });
+        // The feedback form is fixed markup from this page. Bootstrap 3.4's sanitizer (on by
+        // default) strips form, textarea and button, which left only the heading.
+        $("#send-feedback-button").popover({
+            trigger: "click",
+            placement: "bottom",
+            html: true,
+            sanitize: false
         });
     });
 
